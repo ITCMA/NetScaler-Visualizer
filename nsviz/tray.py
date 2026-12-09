@@ -41,6 +41,7 @@ def available() -> bool:
         import Foundation  # noqa: F401
         import objc  # noqa: F401
         from PyObjCTools import AppHelper  # noqa: F401
+        _ = (AppKit, Foundation, objc, AppHelper)  # referenced, so the lint does not flag the availability probe
     except ImportError:
         return False
     return True

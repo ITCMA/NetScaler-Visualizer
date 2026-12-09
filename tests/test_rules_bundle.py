@@ -34,6 +34,6 @@ class OverviewRulesCheckedTest(unittest.TestCase):
         import json, subprocess, tempfile
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "r.json"
-            subprocess.run([sys.executable, "-m", "nsviz", "analyze", str(ROOT / "testdata" / "apple.ns.conf"),
-                            "-o", str(Path(d) / "r.html"), "--json", str(out)], cwd=ROOT, check=True, capture_output=True)
+            subprocess.run([sys.executable, "-m", "nsviz", "analyze", str(ROOT / "examples" / "demo"),
+                            "-o", str(Path(d) / "r.html"), "--json", str(out)], cwd=ROOT, check=False, capture_output=True)  # exit code 2 = findings of high severity exist (not an error here)
             self.assertGreater(json.loads(out.read_text(encoding="utf-8"))["meta"]["rules_checked"], 50)
