@@ -104,6 +104,8 @@
  "o_devs": "Équipements",
  "o_chain": "Chaînes",
  "o_clean": "Aucun constat : bien joué !",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "Objets",
  "o_rel": "Relations",
  "o_open": "Afficher les constats",

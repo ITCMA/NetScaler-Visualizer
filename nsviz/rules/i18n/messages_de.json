@@ -84,5 +84,20 @@
  "MGMT-017": "Nur ein DNS-Nameserver konfiguriert ('{name}')",
  "QA-013": "Zertifikatsobjekte {names} nutzen dieselbe Datei",
  "QA-014": "Server '{name}' ist DISABLED, wird aber noch von {n} Objekt(en) verwendet",
- "QA-015": "Serverobjekte {names} teilen die Adresse {ip}"
+ "QA-015": "Serverobjekte {names} teilen die Adresse {ip}",
+ "LOG-001": "Gateway '{name}': globale Intranet-IP {gnet} überlappt mit Intranet-IP {vnet} am vServer",
+ "LOG-001.app": "Gateway '{name}': Intranet-Anwendung '{app}' ist global und am vServer gebunden",
+ "LOG-002": "{etype} '{name}': Policy '{policy}' ist zusätzlich global gebunden ({gtype})",
+ "LOG-003": "Gateway '{name}': -authentication OFF, aber Authentifizierungs-Policy/-Profil gebunden",
+ "LOG-005": "{etype} '{name}': Monitor gebunden, obwohl -healthMonitor NO",
+ "LOG-006": "{etype} '{name}': Protokoll {proto} auf Port {port}",
+ "LOG-007": "{etype} '{name}': Policy '{policy}' mehrfach gebunden",
+ "TLS-013": "SSL-Profil '{name}' (z. B. vServer '{vserver}') hat keine PQC-Kurve gebunden",
+ "TLS-013.noprofile": "{etype} '{name}' hat kein SSL-Profil; Hybrid-PQC braucht ein Enhanced-SSL-Profil",
+ "TLS-014": "SSL-Profil '{name}': PQC-Kurve gebunden, aber -tls13 DISABLED",
+ "TLS-015": "Zertifikat '{name}' (vServer '{vserver}') hat kein verknüpftes CA-Zertifikat",
+ "TLS-016": "SSL-Profil '{name}' wird nicht verwendet",
+ "TLS-017": "{etype} '{name}': Suites ohne ephemeren Schlüsselaustausch: {bad}",
+ "TLS-018": "{etype} '{name}': CBC-Suites gebunden: {bad}",
+ "TLS-019": "{etype} '{name}': OCSP-Stapling nicht aktiviert"
 }

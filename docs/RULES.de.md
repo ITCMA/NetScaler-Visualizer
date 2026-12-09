@@ -67,7 +67,7 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** high · **Sicherheit der Aussage:** certain
 - **Begründung:** Ohne TLS 1.2 bleiben nur veraltete Protokolle (oder nur TLS 1.3).
 - **Behebung:** `-tls12 ENABLED`.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-008 – SSL-vServer ohne Zertifikat
 
@@ -132,6 +132,34 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Die Schleife auflösen, sodass die Kette der Backup-vServer an einem vServer ohne `-backupVServer` endet.
 - **Quellen:** –
 
+### LOG-001 – Intranet-IP bzw. -Anwendung global und am Gateway-vServer gebunden
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** likely
+- **Begründung:** `bind vpn global` gilt für alle Gateways der Appliance. Derselbe (überlappende) Intranet-IP-Bereich oder dieselbe Intranet-Anwendung zusätzlich am Gateway-vServer ist bestenfalls redundant und kann zu unklarer Adressvergabe führen (Annahme: beide Bindungen sind gleichzeitig aktiv).
+- **Behebung:** Nur eine Bindung behalten: global nur, wenn jedes Gateway sie braucht, sonst nur am vServer, der sie braucht.
+- **Quellen:** –
+
+### LOG-002 – Policy global und an einem vServer gebunden
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** likely
+- **Begründung:** Die Policy ist am globalen Bind-Punkt und zusätzlich an einem vServer gebunden. Sie kann doppelt ausgewertet werden oder eine Bindung ist überflüssig; was gilt, hängt vom Policy-Typ ab (Annahme, je Typ prüfen).
+- **Behebung:** Policy nur auf einer Ebene binden.
+- **Quellen:** –
+
+### LOG-003 – Gateway: Authentifizierung OFF, aber Authentifizierungs-Policy gebunden
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** certain
+- **Begründung:** `-authentication OFF` schaltet die Anmeldung ab; die gebundene Authentifizierungs-Policy bzw. das Authn-Profil wirkt nicht. Entweder die Einstellung oder die Bindung ist falsch.
+- **Behebung:** `-authentication ON` setzen oder die Authentifizierungs-Bindung entfernen.
+- **Quellen:** –
+
+### LOG-005 – Monitor gebunden, aber Health-Monitoring abgeschaltet
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** certain
+- **Begründung:** `-healthMonitor NO` schaltet die Prüfung des Services ab; der gebundene Monitor wird nie genutzt.
+- **Behebung:** `-healthMonitor YES` setzen oder den Monitor lösen.
+- **Quellen:** –
+
 ### MGMT-015 – SNMP-Community ohne Einschränkung auf Manager
 
 - **Schweregrad:** medium · **Sicherheit der Aussage:** likely
@@ -181,6 +209,20 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Entfernen oder verknüpfen.
 - **Quellen:** –
 
+### LOG-006 – Protokoll passt nicht zum Port
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** heuristic
+- **Begründung:** SSL auf Port 80 oder HTTP auf Port 443 ist ungewöhnlich und oft ein Tippfehler (Annahme: Standard-Ports werden wie üblich genutzt).
+- **Behebung:** Protokoll und Port des vServers prüfen.
+- **Quellen:** –
+
+### LOG-007 – Policy doppelt an denselben Besitzer gebunden
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** certain
+- **Begründung:** Dieselbe Policy ist mehrfach am selben vServer/Bind-Punkt mit gleichem Bind-Typ gebunden; eine Bindung ist überflüssig.
+- **Behebung:** Doppelte Bindung entfernen.
+- **Quellen:** –
+
 ### NET-003 – Traffic Domain ohne VLAN
 
 - **Schweregrad:** low · **Sicherheit der Aussage:** likely
@@ -208,6 +250,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Begründung:** Ungenutzte Zertifikate vergrößern die Angriffsfläche und verschleiern Ablaufmonitoring.
 - **Behebung:** Entfernen.
 - **Quellen:** –
+
+### TLS-014 – PQC-Kurve gebunden, aber TLS 1.3 deaktiviert
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** heuristic
+- **Begründung:** Annahme: Clients handeln den hybriden Schlüsselaustausch (X25519MLKEM768) nur mit TLS 1.3 aus. Mit `-tls13 DISABLED` wird die Kurve vermutlich nie genutzt.
+- **Behebung:** TLS 1.3 am Profil aktivieren oder die Kurve entfernen.
+- **Quellen:** NetScaler documentation: Support for Hybrid Post-Quantum Cryptography on the front end (docs.netscaler.com, SSL)
 
 ### CS-001 – Content-Switching-vServer ohne Policy
 
@@ -307,7 +356,7 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** medium · **Sicherheit der Aussage:** certain
 - **Begründung:** `-denySSLReneg NO` erlaubt Client-initiierte Renegotiation (DoS-Vektor).
 - **Behebung:** `-denySSLReneg FRONTEND_CLIENT` (Standard) oder `ALL`.
-- **Quellen:** Citrix/NetScaler Secure Deployment Guide (TLS)
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); Citrix/NetScaler Secure Deployment Guide (TLS)
 
 ### VPN-001 – Standard-Autorisierung ist ALLOW
 
@@ -370,7 +419,7 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** low · **Sicherheit der Aussage:** likely
 - **Begründung:** TLS 1.3 wird seit NetScaler 12.1 unterstützt und in TR-02102-2 empfohlen. Nur explizit deaktiviertes TLS 1.3 wird gemeldet; fehlende Angaben (Standardwerte hängen von Version/Profil ab) sind eine Annahme.
 - **Behebung:** `-tls13 ENABLED`.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-009 – Ablaufüberwachung des Zertifikats deaktiviert
 
@@ -385,6 +434,34 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Begründung:** Ohne HTTP-Strict-Transport-Security-Header können Browser auf HTTP zurückfallen.
 - **Behebung:** Rewrite-Policy mit `Strict-Transport-Security` oder `-HSTS ENABLED` im SSL-Profil.
 - **Quellen:** BSI IT-Grundschutz APP.3.2 Webserver / APP.3.1 Webanwendungen und Webservices
+
+### TLS-013 – Kein hybrider Post-Quantum-Schlüsselaustausch (X25519_MLKEM768)
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** Hybrid-PQC schützt mitgeschnittenen Verkehr vor späterer Entschlüsselung (harvest now, decrypt later). Der Hersteller beschreibt es für das Frontend und nur für Enhanced-SSL-Profile: `bind ssl profile <name> -eccCurveName X25519_MLKEM768` (oder `ALL`). Am Profil ist keine solche Kurve gebunden, oder der vServer hat kein SSL-Profil. Welche NetScaler-Builds es unterstützen, wurde hier nicht geprüft.
+- **Behebung:** Am vServer ein Enhanced-SSL-Profil verwenden und die Kurve binden: `bind ssl profile <name> -eccCurveName X25519_MLKEM768`. Unterstützung des installierten Builds prüfen und TLS 1.3 aktiviert lassen.
+- **Quellen:** NetScaler documentation: Support for Hybrid Post-Quantum Cryptography on the front end (docs.netscaler.com, SSL); NIST IR 8547 (Transition to Post-Quantum Cryptography Standards); BSI TR-02102-2 (Verwendung von Transport Layer Security)
+
+### TLS-016 – SSL-Profil ungenutzt
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** Kein vServer, Service oder anderes Objekt verweist auf dieses SSL-Profil.
+- **Behebung:** Binden oder entfernen.
+- **Quellen:** Citrix/NetScaler Secure Deployment Guide (TLS)
+
+### TLS-018 – CBC-Cipher-Suites gebunden (kein AEAD)
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** heuristic
+- **Begründung:** CBC-Suites (auch mit ECDHE) sind gebunden. NIST SP 800-52 Rev. 2 bevorzugt AEAD-Modi (GCM/CCM); die angekündigte Überarbeitung will sie vorschreiben. Erkennung nur über den Cipher-Namen (heuristisch).
+- **Behebung:** `...-GCM-...`- und ChaCha20-Suites bevorzugen und CBC entfernen, sobald die Clients es erlauben.
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
+
+### TLS-019 – OCSP-Stapling nicht aktiviert
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** NIST SP 800-52 Rev. 2 erwartet, dass Server Zertifikatsstatus-Anfragen (OCSP-Stapling) unterstützen. Der Hersteller beschreibt `set ssl vserver <name> -ocspStapling ENABLED` (bzw. am Profil bei aktivem Default-Profil). Stapling braucht zusätzlich einen OCSP-Responder am CA-Zertifikat.
+- **Behebung:** Stapling am vServer oder SSL-Profil aktivieren und einen OCSP-Responder am CA-Zertifikat binden.
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS)
 
 ### VPN-003 – Keine Begrenzung fehlgeschlagener Anmeldungen
 
@@ -449,6 +526,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Die Einstellungen in ein SSL-Profil übernehmen und das Profil binden.
 - **Quellen:** Citrix/NetScaler Secure Deployment Guide
 
+### TLS-015 – Serverzertifikat ohne verknüpftes CA-Zertifikat
+
+- **Schweregrad:** info · **Sicherheit der Aussage:** heuristic
+- **Begründung:** Von diesem Serverzertifikat führt kein `link ssl certkey` zu einem Aussteller, und am vServer ist kein CA-Zertifikat gebunden. Die Config enthält keine Ausstellerdaten, daher nur ein Hinweis: Clients könnten ein Zwischenzertifikat vermissen, wenn es nicht anders ausgeliefert wird. Eine echte Kettenprüfung braucht die Zertifikatsdateien oder `show ssl certkey`.
+- **Behebung:** Zwischenzertifikat verknüpfen (`link ssl certkey <cert> <ca>`) und die Kette prüfen, z. B. mit einem externen TLS-Test.
+- **Quellen:** –
+
 ### WAF-003 – HTTP(S)-vServer ohne WAF
 
 - **Schweregrad:** info · **Sicherheit der Aussage:** heuristic
@@ -477,7 +561,7 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** critical · **Sicherheit der Aussage:** certain
 - **Begründung:** SSLv3 ist durch POODLE gebrochen und nach TR-02102-2 nicht zulässig.
 - **Behebung:** `set ssl vserver <vs> -ssl3 DISABLED` bzw. im SSL-Profil.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz CON.1 Kryptokonzept
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz CON.1 Kryptokonzept
 
 ### AAA-001 – LDAP-Anbindung ohne Verschlüsselung
 
@@ -526,14 +610,14 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** high · **Sicherheit der Aussage:** certain
 - **Begründung:** TLS 1.0 und 1.1 gelten als veraltet; TR-02102-2 empfiehlt TLS 1.2/1.3.
 - **Behebung:** `-tls1 DISABLED -tls11 DISABLED` am vServer bzw. SSL-Profil.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-003 – Schwache Cipher gebunden
 
 - **Schweregrad:** high · **Sicherheit der Aussage:** certain
 - **Begründung:** RC4, (3)DES, EXPORT, NULL, MD5 und anonyme Suiten sind nach TR-02102-2 nicht zulässig; die Gruppe ALL enthält solche Suiten.
 - **Behebung:** Eigene Cipher-Gruppe mit ECDHE-AEAD-Suiten (TLS1.3 + TLS1.2 GCM) binden, `unbind ssl vserver <vs> -cipherName DEFAULT/ALL`.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security); Citrix/NetScaler Secure Deployment Guide (TLS)
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security); Citrix/NetScaler Secure Deployment Guide (TLS)
 
 ### AAA-002 – LDAPS/TLS ohne Zertifikatsprüfung
 
@@ -582,5 +666,12 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Schweregrad:** medium · **Sicherheit der Aussage:** heuristic
 - **Begründung:** SSL-Services ohne `-serverAuth ENABLED` (bzw. Backend-Profil mit serverAuth) prüfen das Server-Zertifikat nicht; Man-in-the-Middle im Backend-Netz bleibt unentdeckt. Das Ergebnis ist heuristisch, weil Profile/Standards je Version variieren.
 - **Behebung:** SSL-Backend-Profil mit `-serverAuth ENABLED` und CA-Zertifikat am Service(Group) binden.
-- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz NET.1.1 Netzarchitektur und -design (Absicherung interner Verbindungen)
+- **Quellen:** BSI TR-02102-2 (Verwendung von Transport Layer Security); NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI IT-Grundschutz NET.1.1 Netzarchitektur und -design (Absicherung interner Verbindungen)
+
+### TLS-017 – Cipher Suites ohne Forward Secrecy (RSA-Schlüsselaustausch)
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** likely
+- **Begründung:** Die genannten Suites nutzen RSA-Key-Transport statt eines ephemeren Schlüsselaustauschs (ECDHE/DHE). NIST SP 800-52 Rev. 2 erlaubt das nur übergangsweise; die angekündigte Überarbeitung will es als veraltet bzw. unzulässig einstufen. Die Erkennung erfolgt am Cipher-Namen (Annahme: übliche Appliance-Namen wie `TLS1.2-AES256-GCM-SHA384`; eigene Gruppen werden eine Ebene aufgelöst).
+- **Behebung:** Nur ECDHE/DHE- und TLS-1.3-Suites binden; die genannten entfernen.
+- **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); NIST IR 8547 (Transition to Post-Quantum Cryptography Standards); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 

@@ -104,6 +104,8 @@
  "o_devs": "डिवाइस",
  "o_chain": "श्रृंखलाएँ",
  "o_clean": "कोई निष्कर्ष नहीं – बढ़िया काम!",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "ऑब्जेक्ट",
  "o_rel": "संबंध",
  "o_open": "निष्कर्ष दिखाएँ",

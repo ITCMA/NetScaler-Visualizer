@@ -408,5 +408,70 @@
   "title": "WAF-Profil ohne Signaturobjekt",
   "rationale": "Das Profil hat kein Signaturobjekt; der signaturbasierte Schutz vor bekannten Angriffsmustern wird nicht genutzt. Heuristik: Signaturen können auch auf nicht in der Datei sichtbare Weise zugeordnet sein.",
   "remediation": "Ein Signaturobjekt anlegen oder auswählen und dem Profil zuordnen."
+ },
+ "LOG-001": {
+  "title": "Intranet-IP bzw. -Anwendung global und am Gateway-vServer gebunden",
+  "rationale": "`bind vpn global` gilt für alle Gateways der Appliance. Derselbe (überlappende) Intranet-IP-Bereich oder dieselbe Intranet-Anwendung zusätzlich am Gateway-vServer ist bestenfalls redundant und kann zu unklarer Adressvergabe führen (Annahme: beide Bindungen sind gleichzeitig aktiv).",
+  "remediation": "Nur eine Bindung behalten: global nur, wenn jedes Gateway sie braucht, sonst nur am vServer, der sie braucht."
+ },
+ "LOG-002": {
+  "title": "Policy global und an einem vServer gebunden",
+  "rationale": "Die Policy ist am globalen Bind-Punkt und zusätzlich an einem vServer gebunden. Sie kann doppelt ausgewertet werden oder eine Bindung ist überflüssig; was gilt, hängt vom Policy-Typ ab (Annahme, je Typ prüfen).",
+  "remediation": "Policy nur auf einer Ebene binden."
+ },
+ "LOG-003": {
+  "title": "Gateway: Authentifizierung OFF, aber Authentifizierungs-Policy gebunden",
+  "rationale": "`-authentication OFF` schaltet die Anmeldung ab; die gebundene Authentifizierungs-Policy bzw. das Authn-Profil wirkt nicht. Entweder die Einstellung oder die Bindung ist falsch.",
+  "remediation": "`-authentication ON` setzen oder die Authentifizierungs-Bindung entfernen."
+ },
+ "LOG-005": {
+  "title": "Monitor gebunden, aber Health-Monitoring abgeschaltet",
+  "rationale": "`-healthMonitor NO` schaltet die Prüfung des Services ab; der gebundene Monitor wird nie genutzt.",
+  "remediation": "`-healthMonitor YES` setzen oder den Monitor lösen."
+ },
+ "LOG-006": {
+  "title": "Protokoll passt nicht zum Port",
+  "rationale": "SSL auf Port 80 oder HTTP auf Port 443 ist ungewöhnlich und oft ein Tippfehler (Annahme: Standard-Ports werden wie üblich genutzt).",
+  "remediation": "Protokoll und Port des vServers prüfen."
+ },
+ "LOG-007": {
+  "title": "Policy doppelt an denselben Besitzer gebunden",
+  "rationale": "Dieselbe Policy ist mehrfach am selben vServer/Bind-Punkt mit gleichem Bind-Typ gebunden; eine Bindung ist überflüssig.",
+  "remediation": "Doppelte Bindung entfernen."
+ },
+ "TLS-013": {
+  "title": "Kein hybrider Post-Quantum-Schlüsselaustausch (X25519_MLKEM768)",
+  "rationale": "Hybrid-PQC schützt mitgeschnittenen Verkehr vor späterer Entschlüsselung (harvest now, decrypt later). Der Hersteller beschreibt es für das Frontend und nur für Enhanced-SSL-Profile: `bind ssl profile <name> -eccCurveName X25519_MLKEM768` (oder `ALL`). Am Profil ist keine solche Kurve gebunden, oder der vServer hat kein SSL-Profil. Welche NetScaler-Builds es unterstützen, wurde hier nicht geprüft.",
+  "remediation": "Am vServer ein Enhanced-SSL-Profil verwenden und die Kurve binden: `bind ssl profile <name> -eccCurveName X25519_MLKEM768`. Unterstützung des installierten Builds prüfen und TLS 1.3 aktiviert lassen."
+ },
+ "TLS-014": {
+  "title": "PQC-Kurve gebunden, aber TLS 1.3 deaktiviert",
+  "rationale": "Annahme: Clients handeln den hybriden Schlüsselaustausch (X25519MLKEM768) nur mit TLS 1.3 aus. Mit `-tls13 DISABLED` wird die Kurve vermutlich nie genutzt.",
+  "remediation": "TLS 1.3 am Profil aktivieren oder die Kurve entfernen."
+ },
+ "TLS-015": {
+  "title": "Serverzertifikat ohne verknüpftes CA-Zertifikat",
+  "rationale": "Von diesem Serverzertifikat führt kein `link ssl certkey` zu einem Aussteller, und am vServer ist kein CA-Zertifikat gebunden. Die Config enthält keine Ausstellerdaten, daher nur ein Hinweis: Clients könnten ein Zwischenzertifikat vermissen, wenn es nicht anders ausgeliefert wird. Eine echte Kettenprüfung braucht die Zertifikatsdateien oder `show ssl certkey`.",
+  "remediation": "Zwischenzertifikat verknüpfen (`link ssl certkey <cert> <ca>`) und die Kette prüfen, z. B. mit einem externen TLS-Test."
+ },
+ "TLS-016": {
+  "title": "SSL-Profil ungenutzt",
+  "rationale": "Kein vServer, Service oder anderes Objekt verweist auf dieses SSL-Profil.",
+  "remediation": "Binden oder entfernen."
+ },
+ "TLS-017": {
+  "title": "Cipher Suites ohne Forward Secrecy (RSA-Schlüsselaustausch)",
+  "rationale": "Die genannten Suites nutzen RSA-Key-Transport statt eines ephemeren Schlüsselaustauschs (ECDHE/DHE). NIST SP 800-52 Rev. 2 erlaubt das nur übergangsweise; die angekündigte Überarbeitung will es als veraltet bzw. unzulässig einstufen. Die Erkennung erfolgt am Cipher-Namen (Annahme: übliche Appliance-Namen wie `TLS1.2-AES256-GCM-SHA384`; eigene Gruppen werden eine Ebene aufgelöst).",
+  "remediation": "Nur ECDHE/DHE- und TLS-1.3-Suites binden; die genannten entfernen."
+ },
+ "TLS-018": {
+  "title": "CBC-Cipher-Suites gebunden (kein AEAD)",
+  "rationale": "CBC-Suites (auch mit ECDHE) sind gebunden. NIST SP 800-52 Rev. 2 bevorzugt AEAD-Modi (GCM/CCM); die angekündigte Überarbeitung will sie vorschreiben. Erkennung nur über den Cipher-Namen (heuristisch).",
+  "remediation": "`...-GCM-...`- und ChaCha20-Suites bevorzugen und CBC entfernen, sobald die Clients es erlauben."
+ },
+ "TLS-019": {
+  "title": "OCSP-Stapling nicht aktiviert",
+  "rationale": "NIST SP 800-52 Rev. 2 erwartet, dass Server Zertifikatsstatus-Anfragen (OCSP-Stapling) unterstützen. Der Hersteller beschreibt `set ssl vserver <name> -ocspStapling ENABLED` (bzw. am Profil bei aktivem Default-Profil). Stapling braucht zusätzlich einen OCSP-Responder am CA-Zertifikat.",
+  "remediation": "Stapling am vServer oder SSL-Profil aktivieren und einen OCSP-Responder am CA-Zertifikat binden."
  }
 }

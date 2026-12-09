@@ -104,6 +104,8 @@
  "o_devs": "Devices",
  "o_chain": "Chains",
  "o_clean": "No findings – nicely done!",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "Objects",
  "o_rel": "Relations",
  "o_open": "Show findings",

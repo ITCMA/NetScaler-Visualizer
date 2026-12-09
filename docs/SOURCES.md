@@ -28,6 +28,6 @@ syntax reference for the synthetic configurations.
 License texts are stored next to the files (`LICENSE-*.txt`); see also [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Rule references
-Rules refer to BSI TR-02102-2, BSI IT-Grundschutz modules and the vendor's secure deployment guidance at topic level; see
+Rules refer to NIST SP 800-52 Rev. 2, NIST IR 8547, BSI TR-02102-2, BSI IT-Grundschutz modules and the vendor's secure deployment guidance at topic level; see
 [RULES.md](RULES.md). The assignment is a technical classification and has to be checked against the current edition of the
 document before it is used in an audit.

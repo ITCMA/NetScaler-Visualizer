@@ -584,7 +584,7 @@ class Project:
         rules = {r.id: r.meta() for r in RULES.values()}
         return {
             "meta": {"generator": f"nsviz {__version__}", "code": _code_id(), "created": _dt.datetime.now().isoformat(timespec="seconds"),
-                     "redacted": self.redact, "kind_labels": KIND_LABELS, "parse": {"families": sorted(FAMILIES), "one_word": sorted(ONE_WORD)}, "severities": SEVERITIES, "categories": CATEGORIES,
+                     "rules_checked": sum(1 for r in RULES.values() if r.func is not None), "redacted": self.redact, "kind_labels": KIND_LABELS, "parse": {"families": sorted(FAMILIES), "one_word": sorted(ONE_WORD)}, "severities": SEVERITIES, "categories": CATEGORIES,
                      "notes": self.notes},
             "groups": [{"id": g.id, "name": g.name, "kind": g.kind, "assumption": g.assumption,
                         "devices": [{"name": d.name, "file": d.cfg.name, "role": d.role, "version": d.cfg.version, "build": d.cfg.build,

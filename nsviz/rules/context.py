@@ -61,7 +61,7 @@ class Ctx:
                 prof = self.cfg.get("ssl profile", "ns_default_ssl_profile_frontend")
         for src in (sv, prof):
             if src:
-                for k in ("ssl3", "tls1", "tls11", "tls12", "tls13", "denysslreneg", "hsts", "sessreuse"):
+                for k in ("ssl3", "tls1", "tls11", "tls12", "tls13", "denysslreneg", "hsts", "sessreuse", "ocspstapling"):
                     v = src.opt(k)
                     if v:
                         res[k] = v.upper()

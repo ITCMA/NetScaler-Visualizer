@@ -104,6 +104,8 @@
  "o_devs": "Geräte",
  "o_chain": "Ketten",
  "o_clean": "Keine Befunde – sauber gemacht!",
+ "o_clean_n": "{n} Regeln geprüft, 0 Befunde.",
+ "o_norules": "WARNUNG: Es wurden keine Prüfregeln geladen - dieses Ergebnis bedeutet NICHT, dass die Config sauber ist.",
  "o_obj": "Objekte",
  "o_rel": "Beziehungen",
  "o_open": "Befunde anzeigen",

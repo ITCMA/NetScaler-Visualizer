@@ -104,6 +104,8 @@
  "o_devs": "Dispositivos",
  "o_chain": "Cadeias",
  "o_clean": "Sem achados – muito bem!",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "Objetos",
  "o_rel": "Relações",
  "o_open": "Mostrar achados",

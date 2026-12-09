@@ -27,3 +27,13 @@ class RuleModulesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverviewRulesCheckedTest(unittest.TestCase):
+    def test_meta_has_rules_checked(self):
+        import json, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "r.json"
+            subprocess.run([sys.executable, "-m", "nsviz", "analyze", str(ROOT / "testdata" / "apple.ns.conf"),
+                            "-o", str(Path(d) / "r.html"), "--json", str(out)], cwd=ROOT, check=True, capture_output=True)
+            self.assertGreater(json.loads(out.read_text(encoding="utf-8"))["meta"]["rules_checked"], 50)

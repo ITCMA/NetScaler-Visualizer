@@ -4,9 +4,16 @@ interface may change between minor versions).
 
 ## [Unreleased]
 
-## [0.4.4]
+## [0.4.5]
+### Added
+- Logic checks (`LOG-001`...`LOG-007`): intranet IP range or intranet application bound globally and on the gateway vServer, policy bound globally and on a vServer, gateway with authentication OFF but an authentication policy bound, monitor bound although health monitoring is off, protocol/port mismatch, policy bound twice to one owner.
+- NIST checks (`TLS-017`...`TLS-019`): cipher suites without forward secrecy, CBC suites (no AEAD), OCSP stapling; NIST SP 800-52 Rev. 2 and NIST IR 8547 added as references to the TLS rules.
+- TLS checks: hybrid post-quantum key exchange (`TLS-013`, `TLS-014`), server certificate without linked CA certificate (`TLS-015`, hint only), unused SSL profile (`TLS-016`).
+
 ### Fixed
 - Packaged app (macOS/Windows): the rule modules were not part of the bundle, so the checks (misconfiguration, best practice, BSI/vendor guidance) returned no findings. The rule modules are now imported explicitly and collected by the build; a test guards the list.
+### Changed
+- Overview: with no findings the report shows how many rules were checked ("N rules checked, 0 findings"); if no rules are loaded at all it shows a warning instead of the "no findings" message.
 
 ## [0.4.3] - 2026-11-26
 ### Security

@@ -104,6 +104,8 @@
  "o_devs": "设备",
  "o_chain": "链路",
  "o_clean": "没有发现项——做得好！",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "对象",
  "o_rel": "关系",
  "o_open": "显示发现项",

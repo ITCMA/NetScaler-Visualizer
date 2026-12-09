@@ -104,6 +104,8 @@
  "o_devs": "Dispositivos",
  "o_chain": "Cadenas",
  "o_clean": "Sin hallazgos: ¡bien hecho!",
+ "o_clean_n": "{n} rules checked, 0 findings.",
+ "o_norules": "WARNING: no check rules were loaded - this result is NOT a clean bill of health.",
  "o_obj": "Objetos",
  "o_rel": "Relaciones",
  "o_open": "Mostrar hallazgos",
