@@ -33,6 +33,7 @@ cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", 
        "--add-data", f"{root / 'nsviz' / 'rules' / 'i18n'}{sep}nsviz/rules/i18n",
        # sources for the code fingerprint shown by --version and in debug output
        *[x for f in ("model.py", "project.py", "linking.py") for x in ("--add-data", f"{root / 'nsviz' / f}{sep}nsviz")],
+       "--collect-submodules", "nsviz.rules",  # rule modules are loaded dynamically
        "--paths", str(root)]
 if bundle:
     # onedir inside the bundle: a onefile bundle unpacks to a temp folder on every start and is harder to sign.
