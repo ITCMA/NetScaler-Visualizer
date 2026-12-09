@@ -4,6 +4,10 @@ interface may change between minor versions).
 
 ## [Unreleased]
 
+## [0.4.4]
+### Fixed
+- Packaged app (macOS/Windows): the rule modules were not part of the bundle, so the checks (misconfiguration, best practice, BSI/vendor guidance) returned no findings. The rule modules are now imported explicitly and collected by the build; a test guards the list.
+
 ## [0.4.3] - 2026-11-26
 ### Security
 - GUI: "add by path" now reads only below the home folder, the start folder or folders given with `nsviz gui --allow-root DIR`; paths are resolved (no `..`, no symlink escape) before the check. Files elsewhere can still be added by upload.
