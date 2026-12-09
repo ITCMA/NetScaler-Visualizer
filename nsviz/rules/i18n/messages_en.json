@@ -99,5 +99,13 @@
  "TLS-016": "SSL profile '{name}' is not used",
  "TLS-017": "{etype} '{name}': suites without ephemeral key exchange: {bad}",
  "TLS-018": "{etype} '{name}': CBC suites bound: {bad}",
- "TLS-019": "{etype} '{name}': OCSP stapling not enabled"
+ "TLS-019": "{etype} '{name}': OCSP stapling not enabled",
+ "AAA-009": "`-loginEncryption` of `set aaa parameter` is not ENABLED",
+ "VPN-004": "{etype} '{name}': splitDns is {val} (recommended: REMOTE)",
+ "TLS-020": "{etype} '{name}': -cipherRedirect ENABLED",
+ "CLU-003": "Cluster instance '{name}': secureHeartbeats not ENABLED",
+ "NET-004": "RPC node '{name}' without -secure YES",
+ "LB-004": "`set lb parameter -HttpOnlyCookieFlag DISABLED`",
+ "LOG-008": "{etype} '{name}': -clientAuth ENABLED, but no CA certificate bound",
+ "LOG-009": "Policy label '{name}': cycle {chain}"
 }

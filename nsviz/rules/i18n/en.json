@@ -473,5 +473,45 @@
   "title": "OCSP stapling not enabled",
   "rationale": "NIST SP 800-52 Rev. 2 expects servers to support certificate status requests (OCSP stapling). The vendor documents `set ssl vserver <name> -ocspStapling ENABLED` (or on the profile with the default profile). Stapling also needs an OCSP responder on the CA certificate.",
   "remediation": "Enable stapling on the vServer or SSL profile and bind an OCSP responder to the CA certificate."
+ },
+ "AAA-009": {
+  "title": "Login encryption for gateway/nFactor not enabled",
+  "rationale": "The vendor recommends encrypting the login fields submitted by the client during authentication: `set aaa parameter -loginEncryption ENABLED`. The setting is not enabled (default: DISABLED).",
+  "remediation": "`set aaa parameter -loginEncryption ENABLED`; test the clients first."
+ },
+ "VPN-004": {
+  "title": "Split DNS is not REMOTE",
+  "rationale": "The vendor recommends `splitDns REMOTE` (global `set vpn parameter` or per session action; the session action wins). The CLI default is BOTH. Switching can change name resolution for users, test before.",
+  "remediation": "`set vpn parameter -splitDns REMOTE` or on the session action."
+ },
+ "TLS-020": {
+  "title": "Cipher redirection enabled",
+  "rationale": "The vendor recommends `-cipherRedirect DISABLED` on SSL vServers (and profiles).",
+  "remediation": "`set ssl vserver <name> -cipherRedirect DISABLED` or the same on the SSL profile."
+ },
+ "CLU-003": {
+  "title": "Cluster without secure heartbeats",
+  "rationale": "The vendor recommends `secureHeartbeats ENABLED` for cluster deployments (protection against network attacks).",
+  "remediation": "`set cluster instance <id> -secureHeartbeats ENABLED`."
+ },
+ "NET-004": {
+  "title": "RPC node without -secure",
+  "rationale": "RPC nodes carry the communication of HA/GSLB/cluster. The vendor recommends `-secure YES` and certificate validation (`-validateCert YES`). Default HA configurations often lack the option, so this is an information only.",
+  "remediation": "`set ns rpcNode <ip> -secure YES` (check the certificate setup first)."
+ },
+ "LB-004": {
+  "title": "HttpOnly flag for persistence cookies disabled",
+  "rationale": "`set lb parameter -HttpOnlyCookieFlag` is enabled by default; the vendor recommends keeping it so that scripts in the browser cannot read the cookie.",
+  "remediation": "`set lb parameter -HttpOnlyCookieFlag ENABLED`."
+ },
+ "LOG-008": {
+  "title": "Client authentication enabled without CA certificate",
+  "rationale": "`-clientAuth ENABLED` (vServer or SSL profile) needs a CA certificate bound to the vServer (`bind ssl vserver <vs> -certkeyName <ca> -CA`) to validate client certificates. Without it no client certificate can be accepted (assumption: no other mechanism supplies the CA).",
+  "remediation": "Bind the issuing CA certificate with `-CA` or switch client authentication off."
+ },
+ "LOG-009": {
+  "title": "nFactor: next-factor cycle",
+  "rationale": "A chain of policy labels returns to a label it has already passed. The login loops until a timeout instead of ending.",
+  "remediation": "Break the cycle: the last factor must not set `-nextFactor`."
  }
 }

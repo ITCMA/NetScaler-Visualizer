@@ -134,3 +134,38 @@ def policy_bound_twice(ctx):
             ent = ctx.cfg.get(etype, owner)
             yield ctx.finding("LOG-007", ent, etype=etype, name=owner or "(global)", line=lst[1].line,
                               evidence=[x.raw for x in lst[:3]], policy=n)
+
+
+@rule("LOG-008", "high", "misconfig", [], confidence="likely")
+def clientauth_without_ca(ctx):
+    """Client certificate authentication switched on, but no CA certificate bound on the vServer."""
+    for vs in ctx.ssl_frontends():
+        sv = ctx.cfg.get("ssl vserver", vs.name)
+        prof = ctx.cfg.get("ssl profile", (sv.opt("sslprofile") if sv else None) or vs.opt("sslprofile") or "")
+        on = any(x and (x.opt("clientauth") or "").upper() == "ENABLED" for x in (sv, prof))
+        if on and not any("ca" in b.opts for b in ctx.cfg.binds("ssl vserver", vs.name)):
+            yield ctx.finding("LOG-008", vs)
+
+
+@rule("LOG-009", "high", "misconfig")
+def nfactor_cycle(ctx):
+    """nFactor chain leads back to a policy label it has already passed (-nextFactor cycle)."""
+    nxt = defaultdict(set)
+    for b in ctx.cfg.bindings:
+        if b.etype in ("authentication policylabel", "authentication vserver", "vpn vserver") and b.opt("nextfactor"):
+            nxt[b.owner if b.etype == "authentication policylabel" else ""].add(b.opt("nextfactor"))
+    seen_cycles = set()
+
+    def walk(n, path):
+        for m in sorted(nxt.get(n, ())):
+            if m in path:
+                cyc = tuple(sorted(path[path.index(m):]))
+                if cyc not in seen_cycles:
+                    seen_cycles.add(cyc)
+                    ent = ctx.cfg.get("authentication policylabel", m)
+                    yield ctx.finding("LOG-009", ent, etype="authentication policylabel", name=m, chain=" -> ".join(path[path.index(m):] + [m]))
+            elif m in nxt:
+                yield from walk(m, path + [m])
+
+    for start in sorted(k for k in nxt if k):
+        yield from walk(start, [start])

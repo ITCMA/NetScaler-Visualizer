@@ -27,6 +27,20 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Sync prüfen (`show ha node`, `force ha sync`), Ursachen klären (manuelle Änderung mit -haProp DISABLED, Sync-Fehler).
 - **Quellen:** Citrix/NetScaler documentation: high availability (synchronization)
 
+### LOG-008 – Client-Authentifizierung ohne CA-Zertifikat
+
+- **Schweregrad:** high · **Sicherheit der Aussage:** likely
+- **Begründung:** `-clientAuth ENABLED` (vServer oder SSL-Profil) braucht ein am vServer gebundenes CA-Zertifikat (`bind ssl vserver <vs> -certkeyName <ca> -CA`), um Clientzertifikate zu prüfen. Ohne CA kann kein Clientzertifikat akzeptiert werden (Annahme: keine andere Quelle liefert die CA).
+- **Behebung:** Ausstellende CA mit `-CA` binden oder die Client-Authentifizierung abschalten.
+- **Quellen:** –
+
+### LOG-009 – nFactor: Schleife über -nextFactor
+
+- **Schweregrad:** high · **Sicherheit der Aussage:** certain
+- **Begründung:** Eine Kette von Policy-Labels führt zu einem bereits durchlaufenen Label zurück. Die Anmeldung dreht sich im Kreis bis zum Timeout.
+- **Behebung:** Schleife auflösen: der letzte Faktor setzt kein `-nextFactor`.
+- **Quellen:** –
+
 ### QA-007 – Referenz auf nicht vorhandenes Objekt
 
 - **Schweregrad:** high · **Sicherheit der Aussage:** likely
@@ -344,6 +358,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** `-healthMonitor NO` entfernen und einen zur Anwendung passenden Monitor binden.
 - **Quellen:** Citrix/NetScaler Secure Deployment Guide
 
+### LB-004 – HttpOnly-Flag der Persistenz-Cookies abgeschaltet
+
+- **Schweregrad:** medium · **Sicherheit der Aussage:** likely
+- **Begründung:** `set lb parameter -HttpOnlyCookieFlag` ist standardmäßig aktiv; der Hersteller empfiehlt, das so zu lassen, damit Skripte im Browser das Cookie nicht lesen können.
+- **Behebung:** `set lb parameter -HttpOnlyCookieFlag ENABLED`.
+- **Quellen:** NetScaler Secure Deployment Guide: Securing pass-through traffic
+
 ### MODE-001 – Layer-2-Modus aktiv
 
 - **Schweregrad:** medium · **Sicherheit der Aussage:** likely
@@ -364,6 +385,20 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Begründung:** Mit `-defaultAuthorizationAction ALLOW` erreichen authentifizierte Benutzer jede Ressource, die keine Autorisierungs-Policy verbietet. Empfohlen ist DENY mit expliziten Erlauben-Policies.
 - **Behebung:** Den Standard auf DENY setzen und Zugriffe über Autorisierungs-Policies erlauben.
 - **Quellen:** Citrix/NetScaler Secure Deployment Guide
+
+### AAA-009 – Login-Verschlüsselung für Gateway/nFactor nicht aktiviert
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** Der Hersteller empfiehlt, die vom Client gesendeten Login-Felder zu verschlüsseln: `set aaa parameter -loginEncryption ENABLED`. Die Einstellung ist nicht aktiv (Standard: DISABLED).
+- **Behebung:** `set aaa parameter -loginEncryption ENABLED`; vorher Clients testen.
+- **Quellen:** NetScaler Secure Deployment Guide: Gateway security recommendations
+
+### CLU-003 – Cluster ohne Secure Heartbeats
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** Der Hersteller empfiehlt `secureHeartbeats ENABLED` im Cluster (Schutz vor Netzwerkangriffen).
+- **Behebung:** `set cluster instance <id> -secureHeartbeats ENABLED`.
+- **Quellen:** NetScaler Secure Deployment Guide: Network security
 
 ### GSLB-004 – GSLB-Metric-Exchange (MEP) deaktiviert
 
@@ -463,6 +498,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Stapling am vServer oder SSL-Profil aktivieren und einen OCSP-Responder am CA-Zertifikat binden.
 - **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS)
 
+### TLS-020 – Cipher-Redirect aktiviert
+
+- **Schweregrad:** low · **Sicherheit der Aussage:** likely
+- **Begründung:** Der Hersteller empfiehlt `-cipherRedirect DISABLED` an SSL-vServern (und Profilen).
+- **Behebung:** `set ssl vserver <name> -cipherRedirect DISABLED` bzw. am SSL-Profil.
+- **Quellen:** NetScaler Secure Deployment Guide: Administration and management
+
 ### VPN-003 – Keine Begrenzung fehlgeschlagener Anmeldungen
 
 - **Schweregrad:** low · **Sicherheit der Aussage:** likely
@@ -512,6 +554,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Behebung:** Mindestens zwei Nameserver konfigurieren.
 - **Quellen:** –
 
+### NET-004 – RPC-Node ohne -secure
+
+- **Schweregrad:** info · **Sicherheit der Aussage:** likely
+- **Begründung:** RPC-Nodes tragen die Kommunikation von HA/GSLB/Cluster. Der Hersteller empfiehlt `-secure YES` und Zertifikatsprüfung (`-validateCert YES`). Standard-HA-Configs enthalten die Option oft nicht, daher nur Information.
+- **Behebung:** `set ns rpcNode <ip> -secure YES` (vorher Zertifikate prüfen).
+- **Quellen:** NetScaler Secure Deployment Guide: Network security
+
 ### QA-011 – HTTPS-vServer ohne HTTP→HTTPS-Redirect
 
 - **Schweregrad:** info · **Sicherheit der Aussage:** heuristic
@@ -532,6 +581,13 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 - **Begründung:** Von diesem Serverzertifikat führt kein `link ssl certkey` zu einem Aussteller, und am vServer ist kein CA-Zertifikat gebunden. Die Config enthält keine Ausstellerdaten, daher nur ein Hinweis: Clients könnten ein Zwischenzertifikat vermissen, wenn es nicht anders ausgeliefert wird. Eine echte Kettenprüfung braucht die Zertifikatsdateien oder `show ssl certkey`.
 - **Behebung:** Zwischenzertifikat verknüpfen (`link ssl certkey <cert> <ca>`) und die Kette prüfen, z. B. mit einem externen TLS-Test.
 - **Quellen:** –
+
+### VPN-004 – Split DNS ist nicht REMOTE
+
+- **Schweregrad:** info · **Sicherheit der Aussage:** likely
+- **Begründung:** Der Hersteller empfiehlt `splitDns REMOTE` (global `set vpn parameter` oder je Session-Action; die Session-Action gewinnt). Standard in der CLI ist BOTH. Die Umstellung kann die Namensauflösung der Benutzer ändern, vorher testen.
+- **Behebung:** `set vpn parameter -splitDns REMOTE` oder an der Session-Action.
+- **Quellen:** NetScaler Secure Deployment Guide: Gateway security recommendations
 
 ### WAF-003 – HTTP(S)-vServer ohne WAF
 

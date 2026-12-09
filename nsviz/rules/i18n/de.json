@@ -473,5 +473,45 @@
   "title": "OCSP-Stapling nicht aktiviert",
   "rationale": "NIST SP 800-52 Rev. 2 erwartet, dass Server Zertifikatsstatus-Anfragen (OCSP-Stapling) unterstützen. Der Hersteller beschreibt `set ssl vserver <name> -ocspStapling ENABLED` (bzw. am Profil bei aktivem Default-Profil). Stapling braucht zusätzlich einen OCSP-Responder am CA-Zertifikat.",
   "remediation": "Stapling am vServer oder SSL-Profil aktivieren und einen OCSP-Responder am CA-Zertifikat binden."
+ },
+ "AAA-009": {
+  "title": "Login-Verschlüsselung für Gateway/nFactor nicht aktiviert",
+  "rationale": "Der Hersteller empfiehlt, die vom Client gesendeten Login-Felder zu verschlüsseln: `set aaa parameter -loginEncryption ENABLED`. Die Einstellung ist nicht aktiv (Standard: DISABLED).",
+  "remediation": "`set aaa parameter -loginEncryption ENABLED`; vorher Clients testen."
+ },
+ "VPN-004": {
+  "title": "Split DNS ist nicht REMOTE",
+  "rationale": "Der Hersteller empfiehlt `splitDns REMOTE` (global `set vpn parameter` oder je Session-Action; die Session-Action gewinnt). Standard in der CLI ist BOTH. Die Umstellung kann die Namensauflösung der Benutzer ändern, vorher testen.",
+  "remediation": "`set vpn parameter -splitDns REMOTE` oder an der Session-Action."
+ },
+ "TLS-020": {
+  "title": "Cipher-Redirect aktiviert",
+  "rationale": "Der Hersteller empfiehlt `-cipherRedirect DISABLED` an SSL-vServern (und Profilen).",
+  "remediation": "`set ssl vserver <name> -cipherRedirect DISABLED` bzw. am SSL-Profil."
+ },
+ "CLU-003": {
+  "title": "Cluster ohne Secure Heartbeats",
+  "rationale": "Der Hersteller empfiehlt `secureHeartbeats ENABLED` im Cluster (Schutz vor Netzwerkangriffen).",
+  "remediation": "`set cluster instance <id> -secureHeartbeats ENABLED`."
+ },
+ "NET-004": {
+  "title": "RPC-Node ohne -secure",
+  "rationale": "RPC-Nodes tragen die Kommunikation von HA/GSLB/Cluster. Der Hersteller empfiehlt `-secure YES` und Zertifikatsprüfung (`-validateCert YES`). Standard-HA-Configs enthalten die Option oft nicht, daher nur Information.",
+  "remediation": "`set ns rpcNode <ip> -secure YES` (vorher Zertifikate prüfen)."
+ },
+ "LB-004": {
+  "title": "HttpOnly-Flag der Persistenz-Cookies abgeschaltet",
+  "rationale": "`set lb parameter -HttpOnlyCookieFlag` ist standardmäßig aktiv; der Hersteller empfiehlt, das so zu lassen, damit Skripte im Browser das Cookie nicht lesen können.",
+  "remediation": "`set lb parameter -HttpOnlyCookieFlag ENABLED`."
+ },
+ "LOG-008": {
+  "title": "Client-Authentifizierung ohne CA-Zertifikat",
+  "rationale": "`-clientAuth ENABLED` (vServer oder SSL-Profil) braucht ein am vServer gebundenes CA-Zertifikat (`bind ssl vserver <vs> -certkeyName <ca> -CA`), um Clientzertifikate zu prüfen. Ohne CA kann kein Clientzertifikat akzeptiert werden (Annahme: keine andere Quelle liefert die CA).",
+  "remediation": "Ausstellende CA mit `-CA` binden oder die Client-Authentifizierung abschalten."
+ },
+ "LOG-009": {
+  "title": "nFactor: Schleife über -nextFactor",
+  "rationale": "Eine Kette von Policy-Labels führt zu einem bereits durchlaufenen Label zurück. Die Anmeldung dreht sich im Kreis bis zum Timeout.",
+  "remediation": "Schleife auflösen: der letzte Faktor setzt kein `-nextFactor`."
  }
 }

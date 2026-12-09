@@ -6,8 +6,9 @@ interface may change between minor versions).
 
 ## [0.4.5]
 ### Added
-- Logic checks (`LOG-001`...`LOG-007`): intranet IP range or intranet application bound globally and on the gateway vServer, policy bound globally and on a vServer, gateway with authentication OFF but an authentication policy bound, monitor bound although health monitoring is off, protocol/port mismatch, policy bound twice to one owner.
+- Logic checks (`LOG-001`...`LOG-009`): client authentication without CA certificate, nFactor next-factor cycle, intranet IP range or intranet application bound globally and on the gateway vServer, policy bound globally and on a vServer, gateway with authentication OFF but an authentication policy bound, monitor bound although health monitoring is off, protocol/port mismatch, policy bound twice to one owner.
 - NIST checks (`TLS-017`...`TLS-019`): cipher suites without forward secrecy, CBC suites (no AEAD), OCSP stapling; NIST SP 800-52 Rev. 2 and NIST IR 8547 added as references to the TLS rules.
+- Vendor guidance checks: login encryption (`AAA-009`), split DNS (`VPN-004`), cipher redirect (`TLS-020`), cluster secure heartbeats (`CLU-003`), RPC node security (`NET-004`), HttpOnly cookie flag (`LB-004`).
 - TLS checks: hybrid post-quantum key exchange (`TLS-013`, `TLS-014`), server certificate without linked CA certificate (`TLS-015`, hint only), unused SSL profile (`TLS-016`).
 
 ### Fixed

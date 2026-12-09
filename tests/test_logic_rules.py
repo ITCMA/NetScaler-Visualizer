@@ -134,3 +134,41 @@ class LogicRuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VendorTests(unittest.TestCase):
+    BAD = "\n".join(["add vpn vserver gw SSL 192.0.2.50 443", "set vpn parameter -splitDns BOTH",
+                     "set ssl vserver gw -cipherRedirect ENABLED", "add cluster instance 1",
+                     "set ns rpcNode 192.0.2.1 -srcIP 192.0.2.1", "set lb parameter -HttpOnlyCookieFlag DISABLED"]) + "\n"
+    GOOD = "\n".join(["add vpn vserver gw SSL 192.0.2.50 443", "set vpn parameter -splitDns REMOTE",
+                      "set aaa parameter -loginEncryption ENABLED", "add cluster instance 1 -secureHeartbeats ENABLED",
+                      "set ns rpcNode 192.0.2.1 -secure YES"]) + "\n"
+    RIDS = ("AAA-009", "VPN-004", "TLS-020", "CLU-003", "NET-004", "LB-004")
+
+    def test_bad(self):
+        got = {f.rule_id for f in findings(self.BAD)}
+        for rid in self.RIDS:
+            self.assertIn(rid, got, rid)
+
+    def test_good(self):
+        got = {f.rule_id for f in findings(self.GOOD)}
+        for rid in self.RIDS:
+            self.assertNotIn(rid, got, rid)
+
+
+class Prio2Tests(unittest.TestCase):
+    def test_clientauth_and_cycle(self):
+        bad = "\n".join(["add lb vserver v1 SSL 192.0.2.60 443", "set ssl vserver v1 -clientAuth ENABLED",
+                         "add authentication policylabel a -loginSchema x", "add authentication policylabel b -loginSchema x",
+                         "bind authentication policylabel a -policyName p -priority 100 -nextFactor b",
+                         "bind authentication policylabel b -policyName p -priority 100 -nextFactor a"]) + "\n"
+        got = [f.rule_id for f in findings(bad)]
+        self.assertIn("LOG-008", got)
+        self.assertEqual(got.count("LOG-009"), 1)
+        good = "\n".join(["add lb vserver v1 SSL 192.0.2.60 443", "set ssl vserver v1 -clientAuth ENABLED",
+                          "bind ssl vserver v1 -certkeyName ca1 -CA", "add authentication policylabel a -loginSchema x",
+                          "add authentication policylabel b -loginSchema x",
+                          "bind authentication policylabel a -policyName p -priority 100 -nextFactor b"]) + "\n"
+        got = [f.rule_id for f in findings(good)]
+        self.assertNotIn("LOG-008", got)
+        self.assertNotIn("LOG-009", got)
