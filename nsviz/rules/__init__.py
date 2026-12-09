@@ -93,6 +93,7 @@ class Finding:
     node: str = ""
     devices: list[str] = field(default_factory=list)
     id: str = ""
+    span: str = ""  # text on the finding's line to underline in the config view (empty: the object name is used)
 
     @property
     def message(self) -> str:

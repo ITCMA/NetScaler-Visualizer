@@ -127,6 +127,11 @@ class LogicRuleTests(unittest.TestCase):
         self.assertEqual(len(got["LOG-001"]), 2)   # intranet IP overlap and intranet application
         self.assertEqual(len(got["LOG-006"]), 2)
         self.assertEqual(len(got["LOG-001"][0].evidence), 2)  # both binding lines as evidence
+        lines = BAD.splitlines()
+        for rid in ("LOG-001", "LOG-002", "LOG-003", "LOG-005", "LOG-006", "LOG-007"):
+            for f in got[rid]:
+                self.assertTrue(f.span and f.span in lines[f.line - 1], (rid, f.span))  # underline text is on the finding's line
+        self.assertEqual(got["LOG-002"][0].span, "sp")
 
     def test_good_config_is_quiet(self):
         self.assertEqual([f.rule_id for f in findings(GOOD) if f.rule_id.startswith("LOG-")], [])

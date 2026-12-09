@@ -55,7 +55,7 @@ const SEVW = { critical: 15, high: 7, medium: 3, low: 1, info: 0 };
 const score = Math.round(100 * Math.exp(-D.findings.reduce((a, f) => a + SEVW[f.severity], 0) / (40 + D.nodes.length * 1.5)));
 
 // ---- Tabs -------------------------------------------------------------------------------------
-const TABS = ['overview', 'topo', ...(D.gateway && Object.keys(D.gateway).length ? ['gateway'] : []), ...(D.nfactor && Object.keys(D.nfactor).length ? ['nfactor'] : []), 'findings', 'inventory', 'project', 'links', 'rules'];
+const TABS = ['overview', 'topo', ...(D.gateway && Object.keys(D.gateway).length ? ['gateway'] : []), ...(D.nfactor && Object.keys(D.nfactor).length ? ['nfactor'] : []), 'findings', 'inventory', ...(D.configs && D.configs.length ? ['config'] : []), 'project', 'links', 'rules'];
 let curTab = 'overview';
 function renderTabs() {
   const hi = D.findings.filter(f => ['critical', 'high'].includes(f.severity)).length;
@@ -67,6 +67,7 @@ function showTab(k) {
   $$('#tabs button').forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   $$('.tab').forEach(s => { const on = s.id === 'tab-' + k; s.classList.toggle('active', on); s.setAttribute('aria-labelledby', 'tb-' + s.id.slice(4)); });
   if (k === 'nfactor') requestAnimationFrame(nfArrows);
+  if (k === 'config') requestAnimationFrame(() => { if (typeof cvPaint === 'function') cvPaint(); });
   if (k === 'topo' && window.cy) { cy.resize(); if (!laidOut) { laidOut = true; initialLayout(); } else if (lkDirty) { lkDirty = false; layout(); } }
 }
 
@@ -669,7 +670,7 @@ function applyStatic() {
 }
 function renderAll() {
   { const b = $('#dbg-btn'), r = $('#debug-row'); if (b) b.hidden = !debugEnabled; if (r) r.hidden = !debugEnabled; }
-    applyStatic(); renderTabs(); renderGroups(); renderKinds(); renderUnlinked(); renderLegend(); renderFindingsUi(); renderFindings(); renderInvUi(); renderInv(); renderProject(); renderLinks(); renderNfactor(); renderGateway(); renderCleanupSb(); renderRulesUi(); renderRules(); renderOverview();
+    applyStatic(); renderTabs(); renderGroups(); renderKinds(); renderUnlinked(); renderLegend(); renderFindingsUi(); renderFindings(); renderInvUi(); renderInv(); renderProject(); renderLinks(); renderNfactor(); renderGateway(); renderConfig(); renderCleanupSb(); renderRulesUi(); renderRules(); renderOverview();
   renderDetail(state.selected ? nodeById[state.selected] : null); showTab(curTab);
 }
 const ls = $('#lang'); ls.innerHTML = LANGS.map(c => `<option value="${esc(c)}">${esc(I18N[c]._name)}</option>`).join('');
@@ -711,6 +712,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.ib.ope
 /*__NFACTOR__*/
 /*__GATEWAY__*/
 /*__CLEANUP__*/
+/*__CONFIGVIEW__*/
 /*__DEBUG__*/
 
 // ---- Start ------------------------------------------------------------------------------------

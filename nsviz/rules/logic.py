@@ -6,6 +6,7 @@ that can never take effect. Where the vendor behaviour is an assumption, the rul
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections import defaultdict
 
 from . import rule
@@ -27,6 +28,17 @@ def _policy_name(b) -> str:
     if not n and b.etype.endswith(" global") and b.etype != "vpn global" and b.args:
         n = b.args[0]
     return n or ""
+
+
+def _span(raw: str, pattern: str) -> str:
+    """Text of the first match of ``pattern`` in the raw line (for the wavy underline in the config view)."""
+    m = re.search(pattern, raw or "", re.I)
+    return m.group(0) if m else ""
+
+
+def _word(raw: str, word: str) -> str:
+    """``word`` as a whole token of the raw line (so a short name is not found inside another word)."""
+    return _span(raw, r"(?<![\w.-])" + re.escape(word) + r"(?![\w.-])")
 
 
 def _net(ip: str, mask: str):
@@ -55,11 +67,11 @@ def global_and_vserver_binding(ctx):
                 for gb, gn in g_ip:
                     if gn.overlaps(n):
                         yield ctx.finding("LOG-001", vs, line=b.line, evidence=[gb.raw, b.raw],
-                                          gnet=str(gn), vnet=str(n))
+                                          span=_span(b.raw, r"-intranetIP\s+\S+(\s+\S+)?"), gnet=str(gn), vnet=str(n))
                         break
             app = b.opt("intranetapplication")
             if app and app in g_app:
-                yield ctx.finding("LOG-001.app", vs, line=b.line, evidence=[g_app[app].raw, b.raw], app=app)
+                yield ctx.finding("LOG-001.app", vs, line=b.line, evidence=[g_app[app].raw, b.raw], span=_word(b.raw, app), app=app)
 
 
 @rule("LOG-002", "medium", "misconfig", [], confidence="likely")
@@ -79,7 +91,7 @@ def policy_global_and_vserver(ctx):
                     n = _policy_name(b)
                     if n in glob:
                         yield ctx.finding("LOG-002", vs, line=b.line, evidence=[glob[n].raw, b.raw],
-                                          policy=n, gtype=gtype)
+                                          span=_word(b.raw, n), policy=n, gtype=gtype)
 
 
 @rule("LOG-003", "medium", "misconfig")
@@ -92,7 +104,7 @@ def gw_auth_off_with_policy(ctx):
         ev = [b.raw for b in ctx.cfg.binds("vpn vserver", e.name)
               if (b.opt("policy") or b.opt("policyname")) and any(ctx.cfg.get(t, b.opt("policy") or b.opt("policyname")) for t in auth_types)]
         if ev or e.opt("authnprofile"):
-            yield ctx.finding("LOG-003", e, evidence=ctx.evidence(e)[:1] + ev[:4])
+            yield ctx.finding("LOG-003", e, evidence=ctx.evidence(e)[:1] + ev[:4], span=_span(e.stmts[0].raw if e.stmts else "", r"-authentication\s+OFF"))
 
 
 @rule("LOG-005", "medium", "misconfig")
@@ -104,7 +116,7 @@ def monitor_bound_but_off(ctx):
                 continue
             mons = [b for b in ctx.cfg.binds(t, e.name) if b.opt("monitorname")]
             if mons:
-                yield ctx.finding("LOG-005", e, evidence=ctx.evidence(e)[:1] + [m.raw for m in mons[:3]])
+                yield ctx.finding("LOG-005", e, evidence=ctx.evidence(e)[:1] + [m.raw for m in mons[:3]], span=_span(e.stmts[0].raw if e.stmts else "", r"-healthMonitor\s+NO"))
 
 
 @rule("LOG-006", "low", "misconfig", [], confidence="heuristic")
@@ -116,7 +128,7 @@ def proto_port_mismatch(ctx):
                 continue
             proto, port = e.args[1].upper(), e.args[3]
             if (proto == "SSL" and port == "80") or (proto == "HTTP" and port == "443"):
-                yield ctx.finding("LOG-006", e, proto=proto, port=port)
+                yield ctx.finding("LOG-006", e, span=_span(e.stmts[0].raw if e.stmts else "", r"\b%s\s+\S+\s+%s\b" % (proto, port)), proto=proto, port=port)
 
 
 @rule("LOG-007", "low", "misconfig")
@@ -133,7 +145,7 @@ def policy_bound_twice(ctx):
         if len(lst) > 1:
             ent = ctx.cfg.get(etype, owner)
             yield ctx.finding("LOG-007", ent, etype=etype, name=owner or "(global)", line=lst[1].line,
-                              evidence=[x.raw for x in lst[:3]], policy=n)
+                              evidence=[x.raw for x in lst[:3]], span=_word(lst[1].raw, n), policy=n)
 
 
 @rule("LOG-008", "high", "misconfig", [], confidence="likely")

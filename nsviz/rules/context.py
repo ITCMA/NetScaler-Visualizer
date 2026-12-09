@@ -25,7 +25,7 @@ class Ctx:
         return [redact(s, self.graph.redact) for s in ent.stmts][:6]
 
     def finding(self, key: str, ent: Entity | None = None, etype: str = "", name: str = "", line: int = 0,
-                evidence: list[str] | None = None, severity: str | None = None, **params) -> Finding:
+                evidence: list[str] | None = None, severity: str | None = None, span: str = "", **params) -> Finding:
         """Finding from a message key (rules/i18n/messages_*.json); ``{etype}``/``{name}`` are filled from the entity."""
         if ent is not None:
             etype, name = etype or ent.etype, name or ent.name
@@ -35,7 +35,7 @@ class Ctx:
                        render_messages(key, **{"etype": etype, "name": name, **params}), self.device,
                        etype, name, self.cfg.name, line,
                        evidence if evidence is not None else self.evidence(ent),
-                       node.id if node else self.graph.device_node().id)
+                       node.id if node else self.graph.device_node().id, span=span)
 
     # -- shared helpers -----------------------------------------------------------------
     def ssl_frontends(self) -> list[Entity]:

@@ -214,6 +214,7 @@ class Config:
         self.disabled_features: set[str] = set()
         self.warnings: list[str] = []
         self.html_decoded = 0  # number of &quot; decoded (HTML-encoded file)
+        self.lines: list[str] = []  # source lines as read (config view: comments and blank lines included)
 
     # ---- Zugriff -------------------------------------------------------------------------
     def of(self, etype: str) -> dict[str, Entity]:
@@ -345,6 +346,7 @@ class Config:
             for a, b in (("&quot;", '"'), ("&lt;", "<"), ("&gt;", ">"), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")):
                 text = text.replace(a, b)
         lines = text.splitlines()
+        cfg.lines = lines
         for i, line in enumerate(lines, 1):
             if i <= 3 and line.startswith("#NS"):
                 m = re.match(r"#NS(\d+\.\d+)(?:\s+Build\s+([\w.\-]+))?", line)
