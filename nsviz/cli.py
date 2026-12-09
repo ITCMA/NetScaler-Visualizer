@@ -91,6 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("gui", help="open the local web GUI (127.0.0.1 only) to pick configs and create the report")
     g.add_argument("--port", type=int, default=0, help="port (default: a free one)")
     g.add_argument("--no-browser", action="store_true", help="only print the URL")
+    g.add_argument("--no-tray", action="store_true", help="macOS: no menu bar item (close with Ctrl+C or the button in the page)")
     g.add_argument("--debug", action="store_true", help="show the debug tools in generated reports; off by default")
     g.add_argument("--allow-root", action="append", default=[], metavar="DIR", help="additional folder the GUI may read by typed path (repeatable; default: home and start folder; other files can be uploaded)")
     d = sub.add_parser("resolve", help="OPTIONAL: resolve the FQDNs found in the configs by DNS and write a hosts file (queries a DNS server!)")
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "gui":
         from .gui import serve
-        return serve(args.port, not args.no_browser, debug=args.debug, allow_roots=tuple(args.allow_root))
+        return serve(args.port, not args.no_browser, debug=args.debug, allow_roots=tuple(args.allow_root), use_tray=not args.no_tray)
 
     if args.cmd == "anonymize":
         from .anonymize import anonymize_paths

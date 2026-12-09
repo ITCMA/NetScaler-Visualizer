@@ -11,6 +11,7 @@ Lizenztexte liegen neben den Dateien in `nsviz/assets/vendor/`. Der Python-Code 
 | Cytoscape.js | MIT | The Cytoscape Consortium |
 | cytoscape-dagre | MIT | The Cytoscape Consortium |
 | dagre (the minified build includes graphlib and lodash, both MIT) | MIT | Chris Pettitt |
+| PyObjC (`pyobjc-core`, `pyobjc-framework-Cocoa`): only in the macOS app, for the menu bar item; not needed to run from source | MIT | Ronald Oussoren and contributors |
 
 Optional sample configurations are not part of this repository. `scripts/fetch_testdata.py` downloads them from a
 third-party project under the Apache License 2.0; see [docs/SOURCES.md](docs/SOURCES.md).
