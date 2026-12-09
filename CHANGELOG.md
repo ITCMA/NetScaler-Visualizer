@@ -3,6 +3,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [S
 interface may change between minor versions).
 
 ## [Unreleased]
+### Added
+- macOS: menu bar item while the GUI runs ("nsviz x.y.z is running (port N)", *Open window*, *Quit nsviz*, texts in English and German). Closing the browser window no longer leaves an invisible server behind; the app has no Dock icon (`LSUIElement`).
+- macOS: a second start (double-click, `nsviz gui`) does not start another server, it opens the window of the running one. The port and token for this are kept in `~/Library/Application Support/nsviz/instance.json` (mode 0600, removed on quit; a stale file is detected and ignored).
+- `nsviz gui --no-tray`: old behaviour without menu bar item.
+### Changed
+- The macOS app is built with the PyObjC Cocoa bindings (MIT, build and app only). Running from source stays standard library only; without PyObjC the GUI behaves as before.
 
 ## [0.4.4]
 ### Fixed

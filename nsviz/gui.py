@@ -7,6 +7,7 @@ removed on exit. No telemetry, no external requests.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, linking, report
+from . import __version__, linking, report, tray
 from .parser import Config
 from .project import CONF_SUFFIX, Project
 
@@ -293,7 +294,65 @@ def _say(text: str) -> None:
         pass
 
 
-def serve(port: int = 0, open_browser: bool = True, debug: bool = False, allow_roots: tuple[str, ...] = ()) -> int:
+def _instance_file() -> Path:
+    """Where a running GUI with menu bar item leaves its port and token, so that a second start can reuse it (user only)."""
+    base = Path.home() / "Library" / "Application Support" / "nsviz" if sys.platform == "darwin" else Path.home() / ".nsviz"
+    return base / "instance.json"
+
+
+def _write_instance(path: Path, port: int, token: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"port": port, "token": token, "pid": os.getpid()}, f)
+    os.replace(tmp, path)
+
+
+def _remove_instance(path: Path, token: str) -> None:
+    """Remove the file only if it still belongs to this instance."""
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("token") == token:
+            path.unlink()
+    except (OSError, ValueError):
+        pass
+
+
+def _find_running(path: Path) -> str | None:
+    """URL of an already running GUI, or None. The instance file is only trusted after the server answered a request that
+    needs the token; a stale file (crash, reused port) is removed."""
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+        port, token = int(info["port"]), str(info["token"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)  # no proxy: http.client talks to the port directly
+        conn.request("GET", "/api/files", headers={"X-Token": token})
+        ok = conn.getresponse().status == 200
+        conn.close()
+    except (OSError, http.client.HTTPException):
+        ok = False
+    if not ok:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return None
+    return f"http://127.0.0.1:{port}/?t={token}"
+
+
+def serve(port: int = 0, open_browser: bool = True, debug: bool = False, allow_roots: tuple[str, ...] = (),
+          use_tray: bool = True, instance_file: Path | None = None) -> int:
+    use_tray = use_tray and tray.available()
+    inst = (instance_file or _instance_file()) if use_tray else None
+    if inst is not None:
+        running = _find_running(inst)
+        if running:  # second start: do not start another server, only show the window of the running one
+            _say("nsviz is already running (see the menu bar item); opening its window.")
+            if open_browser:
+                webbrowser.open(running)
+            return 0
     st = State(debug=debug, allow_roots=allow_roots)
     # the handler needs the real port for the Host check; bind first
     srv = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
@@ -302,14 +361,47 @@ def serve(port: int = 0, open_browser: bool = True, debug: bool = False, allow_r
     st.server = srv
     url = f"http://127.0.0.1:{real}/?t={st.token}"
     _say(f"nsviz GUI: {url}")
-    _say("Listening on this computer only (127.0.0.1). Close with Ctrl+C or the button in the page.")
+    if use_tray:
+        _say("Listening on this computer only (127.0.0.1). Close with the menu bar item, Ctrl+C or the button in the page.")
+    else:
+        _say("Listening on this computer only (127.0.0.1). Close with Ctrl+C or the button in the page.")
+
+    def cleanup() -> None:
+        srv.server_close()
+        shutil.rmtree(st.dir, ignore_errors=True)
+        if inst is not None:
+            _remove_instance(inst, st.token)
+
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    if use_tray:
+        # the menu bar item needs the main thread, the server runs in a thread of its own
+        _write_instance(inst, real, st.token)
+        quitting = threading.Event()
+
+        def on_quit() -> None:
+            quitting.set()
+            srv.shutdown()
+            cleanup()
+
+        bar = tray.MenuBar(__version__, real, lambda: webbrowser.open(url), on_quit, tray.system_language())
+
+        def run_server() -> None:
+            srv.serve_forever()
+            if not quitting.is_set():  # stopped by the button in the page: end the menu bar item as well
+                bar.stop()
+
+        threading.Thread(target=run_server, daemon=True).start()
+        try:
+            bar.run()
+        finally:
+            if not quitting.is_set():
+                on_quit()
+        return 0
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        srv.server_close()
-        shutil.rmtree(st.dir, ignore_errors=True)
+        cleanup()
     return 0
