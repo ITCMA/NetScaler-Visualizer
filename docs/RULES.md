@@ -27,6 +27,20 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Remediation:** Check sync (`show ha node`, `force ha sync`), clarify causes (manual change with -haProp DISABLED, sync errors).
 - **Sources:** Citrix/NetScaler documentation: high availability (synchronization)
 
+### LOG-008 – Client authentication enabled without CA certificate
+
+- **Severity:** high · **Confidence:** likely
+- **Rationale:** `-clientAuth ENABLED` (vServer or SSL profile) needs a CA certificate bound to the vServer (`bind ssl vserver <vs> -certkeyName <ca> -CA`) to validate client certificates. Without it no client certificate can be accepted (assumption: no other mechanism supplies the CA).
+- **Remediation:** Bind the issuing CA certificate with `-CA` or switch client authentication off.
+- **Sources:** –
+
+### LOG-009 – nFactor: next-factor cycle
+
+- **Severity:** high · **Confidence:** certain
+- **Rationale:** A chain of policy labels returns to a label it has already passed. The login loops until a timeout instead of ending.
+- **Remediation:** Break the cycle: the last factor must not set `-nextFactor`.
+- **Sources:** –
+
 ### QA-007 – Reference to non-existent object
 
 - **Severity:** high · **Confidence:** likely
@@ -67,7 +81,7 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** high · **Confidence:** certain
 - **Rationale:** Without TLS 1.2 only obsolete protocols remain (or TLS 1.3 only).
 - **Remediation:** `-tls12 ENABLED`.
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-008 – SSL vServer without certificate
 
@@ -132,6 +146,34 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Remediation:** Break the cycle so that the chain of backup vServers ends in a vServer without `-backupVServer`.
 - **Sources:** –
 
+### LOG-001 – Intranet IP or application bound globally and on the gateway vServer
+
+- **Severity:** medium · **Confidence:** likely
+- **Rationale:** `bind vpn global` applies to every gateway of the appliance. The same intranet IP range (overlapping) or the same intranet application additionally bound to a gateway vServer is redundant at best and can lead to unclear address assignment at worst (assumption: both bindings are active at the same time).
+- **Remediation:** Keep one binding: global only when every gateway needs it, otherwise only on the vServer that needs it.
+- **Sources:** –
+
+### LOG-002 – Policy bound globally and on a vServer
+
+- **Severity:** medium · **Confidence:** likely
+- **Rationale:** The policy is bound at the global bind point and also to a vServer. It can be evaluated twice or one binding is redundant; which one wins depends on the policy type (assumption, check per type).
+- **Remediation:** Bind the policy at one level only.
+- **Sources:** –
+
+### LOG-003 – Gateway: authentication OFF but authentication policy bound
+
+- **Severity:** medium · **Confidence:** certain
+- **Rationale:** `-authentication OFF` switches authentication off; the bound authentication policy or authentication profile has no effect. Either the setting or the binding is wrong.
+- **Remediation:** Set `-authentication ON` or remove the authentication binding.
+- **Sources:** –
+
+### LOG-005 – Monitor bound but health monitoring disabled
+
+- **Severity:** medium · **Confidence:** certain
+- **Rationale:** `-healthMonitor NO` disables health checks of the service; the bound monitor is never used.
+- **Remediation:** Set `-healthMonitor YES` or unbind the monitor.
+- **Sources:** –
+
 ### MGMT-015 – SNMP community without manager restriction
 
 - **Severity:** medium · **Confidence:** likely
@@ -181,6 +223,20 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Remediation:** Remove it or link it.
 - **Sources:** –
 
+### LOG-006 – Protocol does not match the port
+
+- **Severity:** low · **Confidence:** heuristic
+- **Rationale:** SSL on port 80 or HTTP on port 443 is unusual and often a typing error (assumption: well-known ports are used as intended).
+- **Remediation:** Check protocol and port of the vServer.
+- **Sources:** –
+
+### LOG-007 – Policy bound twice to the same owner
+
+- **Severity:** low · **Confidence:** certain
+- **Rationale:** The same policy is bound more than once to the same vServer or bind point with the same bind type; one binding is redundant.
+- **Remediation:** Remove the duplicate binding.
+- **Sources:** –
+
 ### NET-003 – Traffic domain without VLAN
 
 - **Severity:** low · **Confidence:** likely
@@ -208,6 +264,13 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Rationale:** Unused certificates increase the attack surface and obscure expiry monitoring.
 - **Remediation:** Remove.
 - **Sources:** –
+
+### TLS-014 – PQC curve bound but TLS 1.3 disabled
+
+- **Severity:** low · **Confidence:** heuristic
+- **Rationale:** Assumption: clients negotiate the hybrid key exchange (X25519MLKEM768) only with TLS 1.3. With `-tls13 DISABLED` the bound curve is probably never used.
+- **Remediation:** Enable TLS 1.3 on the profile or remove the curve.
+- **Sources:** NetScaler documentation: Support for Hybrid Post-Quantum Cryptography on the front end (docs.netscaler.com, SSL)
 
 ### CS-001 – Content switching vServer without a policy
 
@@ -295,6 +358,13 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Remediation:** Remove `-healthMonitor NO` and bind a monitor that matches the application.
 - **Sources:** Citrix/NetScaler Secure Deployment Guide
 
+### LB-004 – HttpOnly flag for persistence cookies disabled
+
+- **Severity:** medium · **Confidence:** likely
+- **Rationale:** `set lb parameter -HttpOnlyCookieFlag` is enabled by default; the vendor recommends keeping it so that scripts in the browser cannot read the cookie.
+- **Remediation:** `set lb parameter -HttpOnlyCookieFlag ENABLED`.
+- **Sources:** NetScaler Secure Deployment Guide: Securing pass-through traffic
+
 ### MODE-001 – Layer 2 mode enabled
 
 - **Severity:** medium · **Confidence:** likely
@@ -307,7 +377,7 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** medium · **Confidence:** certain
 - **Rationale:** `-denySSLReneg NO` allows client-initiated renegotiation (DoS vector).
 - **Remediation:** `-denySSLReneg FRONTEND_CLIENT` (default) or `ALL`.
-- **Sources:** Citrix/NetScaler Secure Deployment Guide (TLS)
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); Citrix/NetScaler Secure Deployment Guide (TLS)
 
 ### VPN-001 – Default authorization is ALLOW
 
@@ -315,6 +385,20 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Rationale:** With `-defaultAuthorizationAction ALLOW` authenticated users may reach every resource that no authorization policy denies. The recommended default is DENY with explicit allow policies.
 - **Remediation:** Set the default to DENY and grant access through authorization policies.
 - **Sources:** Citrix/NetScaler Secure Deployment Guide
+
+### AAA-009 – Login encryption for gateway/nFactor not enabled
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** The vendor recommends encrypting the login fields submitted by the client during authentication: `set aaa parameter -loginEncryption ENABLED`. The setting is not enabled (default: DISABLED).
+- **Remediation:** `set aaa parameter -loginEncryption ENABLED`; test the clients first.
+- **Sources:** NetScaler Secure Deployment Guide: Gateway security recommendations
+
+### CLU-003 – Cluster without secure heartbeats
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** The vendor recommends `secureHeartbeats ENABLED` for cluster deployments (protection against network attacks).
+- **Remediation:** `set cluster instance <id> -secureHeartbeats ENABLED`.
+- **Sources:** NetScaler Secure Deployment Guide: Network security
 
 ### GSLB-004 – GSLB metric exchange (MEP) disabled
 
@@ -370,7 +454,7 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** low · **Confidence:** likely
 - **Rationale:** TLS 1.3 is supported since NetScaler 12.1 and recommended by TR-02102-2. Only explicitly disabled TLS 1.3 is reported; missing values (defaults depend on version/profile) are an assumption.
 - **Remediation:** `-tls13 ENABLED`.
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-009 – Certificate expiry monitoring disabled
 
@@ -385,6 +469,41 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Rationale:** Without an HTTP Strict Transport Security header, browsers can fall back to HTTP.
 - **Remediation:** Rewrite policy with `Strict-Transport-Security`, or `-HSTS ENABLED` in the SSL profile.
 - **Sources:** BSI IT-Grundschutz APP.3.2 Webserver / APP.3.1 Webanwendungen und Webservices
+
+### TLS-013 – No hybrid post-quantum key exchange (X25519_MLKEM768)
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** Hybrid PQC protects recorded traffic against later decryption (harvest now, decrypt later). The vendor documents it for the front end and only for enhanced SSL profiles: `bind ssl profile <name> -eccCurveName X25519_MLKEM768` (or `ALL`). The profile has no such curve bound, or the vServer has no SSL profile. Which NetScaler builds support it was not checked here.
+- **Remediation:** Use an enhanced SSL profile on the vServer and bind the curve: `bind ssl profile <name> -eccCurveName X25519_MLKEM768`. Check that the installed build supports it and that TLS 1.3 is enabled.
+- **Sources:** NetScaler documentation: Support for Hybrid Post-Quantum Cryptography on the front end (docs.netscaler.com, SSL); NIST IR 8547 (Transition to Post-Quantum Cryptography Standards); BSI TR-02102-2 (Verwendung von Transport Layer Security)
+
+### TLS-016 – SSL profile not used
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** No vServer, service or other object refers to this SSL profile.
+- **Remediation:** Bind it or remove it.
+- **Sources:** Citrix/NetScaler Secure Deployment Guide (TLS)
+
+### TLS-018 – CBC cipher suites bound (no AEAD)
+
+- **Severity:** low · **Confidence:** heuristic
+- **Rationale:** CBC suites (also with ECDHE) are bound. NIST SP 800-52 Rev. 2 prefers AEAD modes (GCM/CCM); the announced revision plans to require them. The detection is by the cipher name only (heuristic).
+- **Remediation:** Prefer `...-GCM-...` and ChaCha20 suites and remove CBC suites once clients allow.
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
+
+### TLS-019 – OCSP stapling not enabled
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** NIST SP 800-52 Rev. 2 expects servers to support certificate status requests (OCSP stapling). The vendor documents `set ssl vserver <name> -ocspStapling ENABLED` (or on the profile with the default profile). Stapling also needs an OCSP responder on the CA certificate.
+- **Remediation:** Enable stapling on the vServer or SSL profile and bind an OCSP responder to the CA certificate.
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS)
+
+### TLS-020 – Cipher redirection enabled
+
+- **Severity:** low · **Confidence:** likely
+- **Rationale:** The vendor recommends `-cipherRedirect DISABLED` on SSL vServers (and profiles).
+- **Remediation:** `set ssl vserver <name> -cipherRedirect DISABLED` or the same on the SSL profile.
+- **Sources:** NetScaler Secure Deployment Guide: Administration and management
 
 ### VPN-003 – No limit for failed logins
 
@@ -435,6 +554,13 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Remediation:** Configure at least two name servers.
 - **Sources:** –
 
+### NET-004 – RPC node without -secure
+
+- **Severity:** info · **Confidence:** likely
+- **Rationale:** RPC nodes carry the communication of HA/GSLB/cluster. The vendor recommends `-secure YES` and certificate validation (`-validateCert YES`). Default HA configurations often lack the option, so this is an information only.
+- **Remediation:** `set ns rpcNode <ip> -secure YES` (check the certificate setup first).
+- **Sources:** NetScaler Secure Deployment Guide: Network security
+
 ### QA-011 – HTTPS vServer without HTTP→HTTPS redirect
 
 - **Severity:** info · **Confidence:** heuristic
@@ -448,6 +574,20 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Rationale:** Protocol options set directly on the vServer are harder to keep consistent across many vServers than a shared SSL profile. Settings in a profile can be reviewed and changed in one place.
 - **Remediation:** Move the settings into an SSL profile and bind the profile.
 - **Sources:** Citrix/NetScaler Secure Deployment Guide
+
+### TLS-015 – Server certificate without linked CA certificate
+
+- **Severity:** info · **Confidence:** heuristic
+- **Rationale:** No `link ssl certkey` leads from this server certificate to an issuer, and no CA certificate is bound on the vServer. The configuration contains no issuer data, so this is only a hint: clients may miss an intermediate certificate if it is not delivered in another way. A real chain check needs the certificate files or `show ssl certkey`.
+- **Remediation:** Link the intermediate certificate (`link ssl certkey <cert> <ca>`) and verify the chain, for example with an external TLS test.
+- **Sources:** –
+
+### VPN-004 – Split DNS is not REMOTE
+
+- **Severity:** info · **Confidence:** likely
+- **Rationale:** The vendor recommends `splitDns REMOTE` (global `set vpn parameter` or per session action; the session action wins). The CLI default is BOTH. Switching can change name resolution for users, test before.
+- **Remediation:** `set vpn parameter -splitDns REMOTE` or on the session action.
+- **Sources:** NetScaler Secure Deployment Guide: Gateway security recommendations
 
 ### WAF-003 – HTTP(S) vServer without WAF
 
@@ -477,7 +617,7 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** critical · **Confidence:** certain
 - **Rationale:** SSLv3 is broken by POODLE and not permitted by TR-02102-2.
 - **Remediation:** `set ssl vserver <vs> -ssl3 DISABLED` or in the SSL profile.
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz CON.1 Kryptokonzept
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz CON.1 Kryptokonzept
 
 ### AAA-001 – LDAP connection without encryption
 
@@ -526,14 +666,14 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** high · **Confidence:** certain
 - **Rationale:** TLS 1.0 and 1.1 are considered obsolete; TR-02102-2 recommends TLS 1.2/1.3.
 - **Remediation:** `-tls1 DISABLED -tls11 DISABLED` on the vServer or SSL profile.
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security)
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 
 ### TLS-003 – Weak ciphers bound
 
 - **Severity:** high · **Confidence:** certain
 - **Rationale:** RC4, (3)DES, EXPORT, NULL, MD5 and anonymous suites are not permitted by TR-02102-2; the group ALL contains such suites.
 - **Remediation:** Bind your own cipher group with ECDHE AEAD suites (TLS 1.3 + TLS 1.2 GCM); `unbind ssl vserver <vs> -cipherName DEFAULT/ALL`.
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security); Citrix/NetScaler Secure Deployment Guide (TLS)
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security); Citrix/NetScaler Secure Deployment Guide (TLS)
 
 ### AAA-002 – LDAPS/TLS without certificate validation
 
@@ -582,5 +722,12 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 - **Severity:** medium · **Confidence:** heuristic
 - **Rationale:** SSL services without `-serverAuth ENABLED` (or a backend profile with serverAuth) do not validate the server certificate; man-in-the-middle in the backend network goes unnoticed. The result is heuristic because profiles/defaults vary by version.
 - **Remediation:** Bind an SSL backend profile with `-serverAuth ENABLED` and a CA certificate to the service (group).
-- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security); BSI IT-Grundschutz NET.1.1 Netzarchitektur und -design (Absicherung interner Verbindungen)
+- **Sources:** BSI TR-02102-2 (Verwendung von Transport Layer Security); NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI IT-Grundschutz NET.1.1 Netzarchitektur und -design (Absicherung interner Verbindungen)
+
+### TLS-017 – Cipher suites without forward secrecy (RSA key exchange)
+
+- **Severity:** medium · **Confidence:** likely
+- **Rationale:** The listed suites use RSA key transport instead of an ephemeral key exchange (ECDHE/DHE). NIST SP 800-52 Rev. 2 allows it only as a transition measure; the announced revision plans to deprecate or disallow it. Detection is by the cipher name (assumption: usual appliance names such as `TLS1.2-AES256-GCM-SHA384`; custom cipher group names are resolved one level).
+- **Remediation:** Bind only ECDHE/DHE suites and the TLS 1.3 suites; remove the listed ones.
+- **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); NIST IR 8547 (Transition to Post-Quantum Cryptography Standards); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 

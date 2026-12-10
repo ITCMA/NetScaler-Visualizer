@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
-from .model import BUILTIN_CERTS, BUILTIN_MONITORS, INTERNAL_SERVICES, KEYWORD_NAMES, Edge, Graph, KIND_LABELS, is_ip
+from .model import BUILTIN_CERTS, BUILTIN_MONITORS, INTERNAL_SERVICES, KEYWORD_NAMES, Edge, Graph, KIND_LABELS, is_ip, redact
 from .linking import apply_map, collect
 from .parser import Config
 from .parser import FAMILIES, ONE_WORD
@@ -565,6 +565,24 @@ class Project:
                 an.learn(d.cfg)
         return an
 
+    def _config_texts(self, an) -> list[dict]:
+        """Full source text per loaded config for the config view: secrets masked like the object lines, and the
+        anonymized form of every line (empty when the anonymizer drops it, e.g. a comment)."""
+        out = []
+        for g in self.groups:
+            for d in g.devices:
+                cfg = d.cfg
+                by_line = {st.line: st for st in cfg.statements}
+                text, anon = [], []
+                for i, raw in enumerate(cfg.lines, 1):
+                    st = by_line.get(i)
+                    line = redact(st, self.redact) if st is not None else raw.rstrip()
+                    text.append(line)
+                    anon.append(an.line(line) or "")
+                out.append({"file": cfg.name or cfg.path, "device": d.name, "group": g.id, "role": d.role, "version": cfg.version,
+                            "lines": text, "anon": anon})
+        return out
+
     def to_dict(self) -> dict:
         an = self._anon()
         alab = lambda s: an.scrub(an._replace_known_names(s or ""))  # noqa: E731
@@ -584,7 +602,7 @@ class Project:
         rules = {r.id: r.meta() for r in RULES.values()}
         return {
             "meta": {"generator": f"nsviz {__version__}", "code": _code_id(), "created": _dt.datetime.now().isoformat(timespec="seconds"),
-                     "redacted": self.redact, "kind_labels": KIND_LABELS, "parse": {"families": sorted(FAMILIES), "one_word": sorted(ONE_WORD)}, "severities": SEVERITIES, "categories": CATEGORIES,
+                     "rules_checked": sum(1 for r in RULES.values() if r.func is not None), "redacted": self.redact, "kind_labels": KIND_LABELS, "parse": {"families": sorted(FAMILIES), "one_word": sorted(ONE_WORD)}, "severities": SEVERITIES, "categories": CATEGORIES,
                      "notes": self.notes},
             "groups": [{"id": g.id, "name": g.name, "kind": g.kind, "assumption": g.assumption,
                         "devices": [{"name": d.name, "file": d.cfg.name, "role": d.role, "version": d.cfg.version, "build": d.cfg.build,
@@ -592,7 +610,7 @@ class Project:
                        for g in self.groups],
             "nodes": nodes, "edges": edges,
             "findings": [{"id": f.id, "rule": f.rule_id, "severity": f.severity, "msgs": f.msgs, "devices": f.devices,
-                          "etype": f.etype, "name": f.name, "file": f.file, "line": f.line, "evidence": f.evidence, "node": f.node}
+                          "etype": f.etype, "name": f.name, "file": f.file, "line": f.line, "evidence": f.evidence, "node": f.node, "span": f.span}
                          for f in self.findings],
             "rules": rules,
             "suppressed": [{"id": f.id, "rule": f.rule_id, "severity": f.severity, "msgs": f.msgs, "devices": f.devices, "etype": f.etype,
@@ -606,4 +624,5 @@ class Project:
             "nfactor": {g.id: f for g in self.groups for f in [g.graph.auth_flows()] if f},
             "cleanup": getattr(self, "clean_summary", {}),
             "gateway": {g.id: v for g in self.groups for v in [g.graph.gateway_view()] if v},
+            "configs": self._config_texts(an),
         }

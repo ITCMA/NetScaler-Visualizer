@@ -93,6 +93,7 @@ class Finding:
     node: str = ""
     devices: list[str] = field(default_factory=list)
     id: str = ""
+    span: str = ""  # text on the finding's line to underline in the config view (empty: the object name is used)
 
     @property
     def message(self) -> str:
@@ -102,8 +103,15 @@ class Finding:
         return (self.rule_id, self.etype, self.name, self.message)
 
 
+# Explicit list: PyInstaller only bundles modules it finds through static imports, so the rule modules must not be
+# discovered by pkgutil alone (the packaged app would then contain no rules at all).
+BUILTIN_MODULES = ("aaa", "extended", "logic", "mgmt", "quality", "tls", "vendor")
+
+
 def load_builtin_rules() -> None:
     from . import __path__ as p  # noqa
+    from . import aaa, extended, logic, mgmt, quality, tls, vendor  # noqa: F401  (static import: keeps them in the packaged app)
+    _ = (aaa, extended, logic, mgmt, quality, tls, vendor)  # referenced, so the lint does not flag the imports
     for m in pkgutil.iter_modules(p):
         importlib.import_module(f"{__name__}.{m.name}")
 

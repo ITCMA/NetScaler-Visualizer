@@ -55,7 +55,7 @@ const SEVW = { critical: 15, high: 7, medium: 3, low: 1, info: 0 };
 const score = Math.round(100 * Math.exp(-D.findings.reduce((a, f) => a + SEVW[f.severity], 0) / (40 + D.nodes.length * 1.5)));
 
 // ---- Tabs -------------------------------------------------------------------------------------
-const TABS = ['overview', 'topo', ...(D.gateway && Object.keys(D.gateway).length ? ['gateway'] : []), ...(D.nfactor && Object.keys(D.nfactor).length ? ['nfactor'] : []), 'findings', 'inventory', 'project', 'links', 'rules'];
+const TABS = ['overview', 'topo', ...(D.gateway && Object.keys(D.gateway).length ? ['gateway'] : []), ...(D.nfactor && Object.keys(D.nfactor).length ? ['nfactor'] : []), 'findings', 'inventory', ...(D.configs && D.configs.length ? ['config'] : []), 'project', 'links', 'rules'];
 let curTab = 'overview';
 function renderTabs() {
   const hi = D.findings.filter(f => ['critical', 'high'].includes(f.severity)).length;
@@ -67,6 +67,7 @@ function showTab(k) {
   $$('#tabs button').forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   $$('.tab').forEach(s => { const on = s.id === 'tab-' + k; s.classList.toggle('active', on); s.setAttribute('aria-labelledby', 'tb-' + s.id.slice(4)); });
   if (k === 'nfactor') requestAnimationFrame(nfArrows);
+  if (k === 'config') requestAnimationFrame(() => { if (typeof cvPaint === 'function') cvPaint(); });
   if (k === 'topo' && window.cy) { cy.resize(); if (!laidOut) { laidOut = true; initialLayout(); } else if (lkDirty) { lkDirty = false; layout(); } }
 }
 
@@ -626,7 +627,7 @@ function renderOverview() {
    <div class="card"><h3>${esc(t('o_bysev'))}</h3><div class="bars">${SEV.map(s => `<button data-sev="${esc(s)}" aria-label="${esc(sevLabel(s))}: ${esc(cnt[s])}"><span class="sev ${esc(s)}">${esc(sevLabel(s))}</span><span class="bar"><i style="background:var(--${esc(s === 'medium' ? 'med' : s === 'critical' ? 'crit' : s)})" data-w="${esc(cnt[s] / max * 100)}"></i></span><span class="n">${esc(cnt[s])}</span></button>`).join('')}</div></div>
    <div class="card"><h3>${esc(t('o_devs'))} · ${esc(t('o_obj'))} · ${esc(t('o_rel'))}</h3><div class="kpi" style="justify-content:space-around;text-align:center"><div><div class="num" data-n="${esc(nDev)}">0</div><div class="muted">${esc(t('o_devs'))}</div></div><div><div class="num" data-n="${esc(D.nodes.length)}">0</div><div class="muted">${esc(t('o_obj'))}</div></div><div><div class="num" data-n="${esc(D.edges.length)}">0</div><div class="muted">${esc(t('o_rel'))}</div></div></div>
      ${D.chains.length ? `<h3 style="margin-top:14px">${esc(t('o_chain'))}</h3><p>${D.chains.map(c => c.map(esc).join(' → ')).join('<br>')}</p>` : ''}</div></div>
-   <div class="card"><h3>${esc(t('o_top'))}</h3>${risk.length ? `<ul class="toplist">${risk.map(([n]) => { const w = worst(n.findings); return `<li tabindex="0" data-id="${esc(n.id)}"><span class="sev ${esc(w)}">${esc(sevLabel(w))}</span><span class="nm">${esc(n.label)} <span class="muted">${esc(kindLabel(n.kind))}</span></span><b>${esc(n.findings.length)}</b></li>`; }).join('')}</ul>` : `<div class="clean"><span class="party" aria-hidden="true">🎉</span>${esc(t('o_clean'))}</div>`}</div>
+   <div class="card"><h3>${esc(t('o_top'))}</h3>${risk.length ? `<ul class="toplist">${risk.map(([n]) => { const w = worst(n.findings); return `<li tabindex="0" data-id="${esc(n.id)}"><span class="sev ${esc(w)}">${esc(sevLabel(w))}</span><span class="nm">${esc(n.label)} <span class="muted">${esc(kindLabel(n.kind))}</span></span><b>${esc(n.findings.length)}</b></li>`; }).join('')}</ul>` : `<div class="clean">${D.meta.rules_checked ? `<span class="party" aria-hidden="true">🎉</span>${esc(t('o_clean'))}<div class="muted">${esc(t('o_clean_n', { n: D.meta.rules_checked }))}</div>` : `<b role="alert">⚠ ${esc(t('o_norules'))}</b>`}</div>`}</div>
    ${!['de', 'en'].includes(lang) ? `<p class="banner">${esc(t('note_i18n'))}</p>` : ''}<p class="legal">${esc(t('disclaimer'))}</p>`;
   requestAnimationFrame(() => { $$('#overview .fg').forEach(c => c.setAttribute('stroke-dashoffset', c.dataset.to)); $$('#overview .bar i').forEach(i => i.style.width = i.dataset.w + '%'); countUp($('#sc'), score); $$('#overview [data-n]').forEach(e => countUp(e, +e.dataset.n)); });
   $$('#overview .bars button').forEach(b => b.onclick = () => { SEV.forEach(s => s === b.dataset.sev ? sevSel.add(s) : sevSel.delete(s)); renderFindingsUi(); renderFindings(); showTab('findings'); });
@@ -669,7 +670,7 @@ function applyStatic() {
 }
 function renderAll() {
   { const b = $('#dbg-btn'), r = $('#debug-row'); if (b) b.hidden = !debugEnabled; if (r) r.hidden = !debugEnabled; }
-    applyStatic(); renderTabs(); renderGroups(); renderKinds(); renderUnlinked(); renderLegend(); renderFindingsUi(); renderFindings(); renderInvUi(); renderInv(); renderProject(); renderLinks(); renderNfactor(); renderGateway(); renderCleanupSb(); renderRulesUi(); renderRules(); renderOverview();
+    applyStatic(); renderTabs(); renderGroups(); renderKinds(); renderUnlinked(); renderLegend(); renderFindingsUi(); renderFindings(); renderInvUi(); renderInv(); renderProject(); renderLinks(); renderNfactor(); renderGateway(); renderConfig(); renderCleanupSb(); renderRulesUi(); renderRules(); renderOverview();
   renderDetail(state.selected ? nodeById[state.selected] : null); showTab(curTab);
 }
 const ls = $('#lang'); ls.innerHTML = LANGS.map(c => `<option value="${esc(c)}">${esc(I18N[c]._name)}</option>`).join('');
@@ -711,6 +712,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.ib.ope
 /*__NFACTOR__*/
 /*__GATEWAY__*/
 /*__CLEANUP__*/
+/*__CONFIGVIEW__*/
 /*__DEBUG__*/
 
 // ---- Start ------------------------------------------------------------------------------------

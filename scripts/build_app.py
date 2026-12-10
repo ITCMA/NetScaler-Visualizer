@@ -7,6 +7,8 @@ specific to the OS it was built on:
     python3 scripts/build_app.py --bundle   # macOS only: app bundle dist-bundle/nsviz.app (double-click opens the GUI)
                                             # optional: --icon FILE.icns (made from assets/nsviz-icon.svg by scripts/make_icns.sh)
 
+The macOS bundle needs the PyObjC Cocoa bindings at build time (menu bar item): ``pip install pyobjc-framework-Cocoa``.
+
 Without code signing (Windows) / notarization (macOS) the systems show a warning on first start. Double-click starts the
 local GUI; with arguments the binary behaves like ``python -m nsviz``. The bundle is signed, notarized and packed into a
 DMG by scripts/release_macos.sh, see docs/SIGNING.md.
@@ -33,11 +35,15 @@ cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", 
        "--add-data", f"{root / 'nsviz' / 'rules' / 'i18n'}{sep}nsviz/rules/i18n",
        # sources for the code fingerprint shown by --version and in debug output
        *[x for f in ("model.py", "project.py", "linking.py") for x in ("--add-data", f"{root / 'nsviz' / f}{sep}nsviz")],
+       "--collect-submodules", "nsviz.rules",  # rule modules are loaded dynamically
        "--paths", str(root)]
 if bundle:
     # onedir inside the bundle: a onefile bundle unpacks to a temp folder on every start and is harder to sign.
     cmd += ["--windowed", "--onedir", "--osx-bundle-identifier", BUNDLE_ID,
             "--distpath", str(root / "dist-bundle"), "--workpath", str(root / "build" / "bundle")]
+    # menu bar item: PyObjC modules are imported inside nsviz/tray.py only when running, name them for the analysis
+    cmd += ["--hidden-import", "AppKit", "--hidden-import", "Foundation", "--hidden-import", "objc",
+            "--hidden-import", "PyObjCTools.AppHelper"]
     if icon:
         cmd += ["--icon", str(Path(icon).resolve())]
 else:
@@ -54,6 +60,8 @@ plist_path = app / "Contents" / "Info.plist"
 info = plistlib.loads(plist_path.read_bytes())
 info.update({"CFBundleName": "nsviz", "CFBundleDisplayName": "nsviz", "CFBundleIdentifier": BUNDLE_ID,
              "CFBundleShortVersionString": __version__, "CFBundleVersion": __version__,
-             "NSHighResolutionCapable": True})
+             "NSHighResolutionCapable": True,
+             # menu bar app: no Dock icon (the menu bar item replaces it), see nsviz/tray.py
+             "LSUIElement": True})
 plist_path.write_bytes(plistlib.dumps(info))
 sys.exit(subprocess.call(["codesign", "--force", "--deep", "--sign", "-", str(app)]))
