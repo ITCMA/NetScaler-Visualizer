@@ -57,7 +57,8 @@ class InstanceFileTest(unittest.TestCase):
 
     def test_write_is_private_and_remove_checks_token(self):
         gui._write_instance(self.file, 1234, "tok")
-        self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
+        if sys.platform != "win32":  # POSIX permission bits do not exist on Windows
+            self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(self.file.read_text())["port"], 1234)
         gui._remove_instance(self.file, "other")
         self.assertTrue(self.file.exists())
