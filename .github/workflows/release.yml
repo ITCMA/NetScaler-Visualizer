@@ -73,13 +73,14 @@ jobs:
           APP=./dist-bundle/nsviz.app/Contents/MacOS/nsviz
           "$APP" gui --no-browser > first.log 2>&1 &
           PID=$!
-          sleep 8
-          test -f "$HOME/Library/Application Support/nsviz/instance.json"
+          INST="$HOME/Library/Application Support/nsviz/instance.json"
+          for i in $(seq 1 45); do test -f "$INST" && break; sleep 2; done
+          if ! test -f "$INST"; then echo "instance file missing"; cat first.log; exit 1; fi
           "$APP" gui --no-browser | tee second.log
           grep -q "already running" second.log
           kill "$PID"
-          sleep 2
-          test ! -f "$HOME/Library/Application Support/nsviz/instance.json"
+          for i in $(seq 1 15); do test ! -f "$INST" && break; sleep 2; done
+          if test -f "$INST"; then echo "instance file not removed"; cat first.log; exit 1; fi
       - name: Pack app bundle
         if: matrix.bundle
         # ditto keeps symlinks and permissions, which an artifact upload of the folder would lose
