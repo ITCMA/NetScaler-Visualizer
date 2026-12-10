@@ -4,7 +4,7 @@ interface may change between minor versions).
 
 ## [Unreleased]
 
-## [0.5.0]
+## [0.5.0] - 2026-12-10
 ### Added
 - Config tab: the loaded `ns.conf` as text with syntax colours (command, object type, name, option, value, comment) in the left margin a status bar and symbol per finding (not by colour alone), dead/unused configuration dimmed, wavy underline at the affected text (rules can name it with `span`), finding navigation, search and a switcher between the loaded configs. Secrets are masked; an anonymized report shows the anonymized lines.
 - macOS: menu bar item while the GUI runs ("nsviz x.y.z is running (port N)", *Open window*, *Quit nsviz*, texts in English and German). Closing the browser window no longer leaves an invisible server behind; the app has no Dock icon (`LSUIElement`).
