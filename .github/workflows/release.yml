@@ -9,7 +9,26 @@ on:
 permissions:
   contents: read
 jobs:
+  icon:
+    # The .icns is a build product, generated from assets/nsviz-icon.svg and never committed. It does not depend on the
+    # processor and is made once on Apple silicon: Homebrew has no prebuilt librsvg for Intel any more and would compile it
+    # with all dependencies for hours.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create app icon from SVG
+        run: |
+          brew install librsvg
+          scripts/make_icns.sh assets/nsviz-icon.svg nsviz.icns
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-icon
+          path: nsviz.icns
+          if-no-files-found: error
   build:
+    needs: icon
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -53,15 +72,15 @@ jobs:
           name: ${{ matrix.name }}
           path: out/${{ matrix.name }}
           if-no-files-found: error
-      - name: Create app icon from SVG
+      - name: Get app icon
         if: matrix.bundle
-        # the .icns is a build product, generated from assets/nsviz-icon.svg and never committed
-        run: |
-          brew install librsvg
-          scripts/make_icns.sh assets/nsviz-icon.svg "$RUNNER_TEMP/nsviz.icns"
+        uses: actions/download-artifact@v4
+        with:
+          name: app-icon
+          path: ${{ runner.temp }}/icon
       - name: Build macOS app bundle
         if: matrix.bundle
-        run: python scripts/build_app.py --bundle --icon "$RUNNER_TEMP/nsviz.icns"
+        run: python scripts/build_app.py --bundle --icon "$RUNNER_TEMP/icon/nsviz.icns"
       - name: Smoke test app bundle
         if: matrix.bundle
         run: ./dist-bundle/nsviz.app/Contents/MacOS/nsviz --version
@@ -100,6 +119,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: nsviz-*  # not the app icon
           path: out
           merge-multiple: true
       - name: Checksums
