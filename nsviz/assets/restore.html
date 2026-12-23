@@ -133,7 +133,7 @@ function finish(closing) {
 function close_() { R.saved ? leave() : finish(true); }
 function leave() {
   R.saved = true; window.close();
-  setTimeout(() => { location.href = '/' + (/^\/api\/restore\/[\w-]+\?t=[\w-]+$/.test(R.edit) ? R.edit.slice(R.edit.indexOf('?')) : ''); }, 300);  // the browser does not let a page close this tab: back to the start page
+  setTimeout(() => { location.href = '/?t=' + encodeURIComponent(new URLSearchParams(R.edit.slice(R.edit.indexOf('?'))).get('t') || ''); }, 300);  // the browser does not let a page close this tab: back to the start page
 }
 addEventListener('beforeunload', e => { if (R.edit && !R.saved) { e.preventDefault(); e.returnValue = ''; } });
 if (R.edit) { $('#rs-act').hidden = false; $('#rs-save').textContent = t('save'); $('#rs-save').onclick = () => finish(); $('#rs-close').textContent = t('close'); $('#rs-close').onclick = close_; }

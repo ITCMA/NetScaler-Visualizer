@@ -6,7 +6,7 @@ interface may change between minor versions).
 
 ## [0.5.3] - 2026-12-23
 ### Security
-- Hardening after three code-scanning findings (no exploitable path was found; the values involved come from the program itself): HTTP header values of the local interface are checked for line breaks and control characters; the download links of the restore result encode the id, language and token; the editor view only returns to the start page through an address of the expected form.
+- Hardening after three code-scanning findings (no exploitable path was found; the values involved come from the program itself): HTTP header values of the local interface are stripped of line breaks and checked for control characters; the download links of the restore result encode the id, language and token; the editor view builds the return address from the encoded token only.
 
 ## [0.5.2] - 2026-12-23
 ### Added

@@ -39,7 +39,7 @@ def _safe_name(name: str) -> str:
 
 def _header_value(value: str) -> str:
     """Header values never contain line breaks or control characters (no response splitting)."""
-    v = str(value)
+    v = str(value).replace("\r", "").replace("\n", "")
     if any(ord(c) < 32 and c != "\t" or ord(c) == 127 for c in v):
         raise ValueError("invalid header value")
     return v
