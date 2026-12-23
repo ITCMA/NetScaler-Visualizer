@@ -664,7 +664,7 @@ Automatisch erzeugt mit `python -m nsviz rules --markdown --lang de`. Jede Regel
 ### TLS-002 – TLS 1.0/1.1 aktiviert
 
 - **Schweregrad:** high · **Sicherheit der Aussage:** certain
-- **Begründung:** TLS 1.0 und 1.1 gelten als veraltet; TR-02102-2 empfiehlt TLS 1.2/1.3.
+- **Begründung:** TLS 1.0 und 1.1 gelten als veraltet; TR-02102-2 empfiehlt TLS 1.2/1.3. Eine ns.conf enthält keine Einstellungen mit Standardwert; laut Hersteller-Dokumentation sind beide Versionen im Standard-SSL-Profil aktiv. Fehlt die Angabe, wird der Befund als wahrscheinlich mit Schweregrad medium gemeldet; neuere Builds können andere Standardwerte haben.
 - **Behebung:** `-tls1 DISABLED -tls11 DISABLED` am vServer bzw. SSL-Profil.
 - **Quellen:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 

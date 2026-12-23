@@ -6,6 +6,7 @@ defaults or on runtime state, the rule is marked ``likely`` or ``heuristic``.
 import ipaddress
 
 from . import rule
+from ..parser import entity_name
 
 SDG = "Citrix/NetScaler Secure Deployment Guide"
 APP31 = "BSI IT-Grundschutz APP.3.1 Webanwendungen und Webservices"
@@ -115,7 +116,7 @@ def route_gateway_unreachable(ctx):
         except ValueError:
             continue
         if gw.version == 4 and not any(gw in n for n in nets):
-            yield ctx.finding("NET-001", etype="route", name=st.args[0], line=st.line, evidence=[st.raw],
+            yield ctx.finding("NET-001", etype="route", name=entity_name(st.etype, st.args), line=st.line, evidence=[st.raw],
                               gateway=st.args[2], dest=f"{st.args[0]}/{st.args[1]}")
 
 
@@ -246,7 +247,7 @@ def l2_mode(ctx):
 def snmp_community_without_manager(ctx):
     comms = ctx.ents("snmp community")
     if comms and not ctx.ents("snmp manager"):
-        yield ctx.finding("MGMT-015", comms[0], n=len(comms))
+        yield ctx.finding("MGMT-015", comms[0], etype="snmp community", name="(all)", n=len(comms))
 
 
 @rule("MGMT-016", "low", "best-practice", [OPS115], confidence="heuristic")

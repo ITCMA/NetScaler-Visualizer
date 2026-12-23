@@ -22,8 +22,9 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from .model import BUILTIN_CERTS, BUILTIN_MONITORS, KEYWORD_NAMES, SECRET_OPTS, Graph, is_ip
-from .parser import Config, FAMILIES, ONE_WORD, Token, is_option, quote, tokenize
+from .masking import MASK, POSITIONAL_SECRETS, is_secret_opt, mask_comment, mask_line, mask_text
+from .model import BUILTIN_CERTS, BUILTIN_MONITORS, KEYWORD_NAMES, Graph, is_ip
+from .parser import Config, FAMILIES, ONE_WORD, Token, decode_config, is_option, quote, tokenize
 
 # ---- categories ---------------------------------------------------------------------------------
 OPTIONS = {  # key: (English label, German label). "secrets" cannot be switched off; see DEFAULT_OPTIONS for the preselection.
@@ -50,9 +51,6 @@ DEFAULT_OPTIONS = {k: k not in OPTIONAL for k in OPTIONS}
 DROP_ETYPES = {"location": {"location", "locationfile", "locationfile6", "locationparameter"}}
 DROP_OPTS = {"comments": {"comment"}, "timezone": {"timezone"}, "location": {"location", "latitude", "longitude", "geolocation"}}
 
-EXTRA_SECRETS = {"passplain", "pwd", "psk", "presharedkey", "sharedsecretkey", "authpassword", "privpassword", "bindpassword",
-                 "communityname", "community", "tokenkey", "apikey", "accesskey", "secretaccesskey", "encryptedsecret"}
-SECRETS = set(SECRET_OPTS) | EXTRA_SECRETS
 # Option values that are free text or customer identifiers (DN-like values keep their structure, see _text)
 TEXT_OPTS = {
     "description", "contact", "ldapbase", "ldapbinddn", "searchfilter", "kcdaccount", "samlissuername",
@@ -73,7 +71,6 @@ KEEP_OPTS = {"subjectnameattribute", "groupnameattribute", "ssonameattribute", "
              "strongpassword", "passwordchange", "passwdchange", "passwordexpirynotification"}  # settings, no secret
 FILE_OPTS = {"authenticationschema", "cert", "key", "certfilename", "keyfilename", "certfile", "keyfile", "crlfile", "dhfile", "file", "filename",
              "fipskey", "intermediatecacert", "cacertfile", "src", "importfile", "suffix", "kekfile", "certkeyfile"}
-POSITIONAL_SECRETS = {"system user": 1, "aaa user": 1, "snmp community": 0}  # etype -> positional index that is a secret
 USER_ETYPES = {"system user", "aaa user", "aaa group", "system group", "vpn user", "vpn group", "snmp user", "snmp group"}
 HOST_ETYPES = {"ns hostname", "ns partition", "ha node", "cluster instance", "cluster node"}
 
@@ -112,6 +109,7 @@ SAFE_PATH = {"citrix", "store", "storeweb", "web", "vpn", "cgi", "logon", "login
              "logon.html", "setclient", "resources", "auth.html", "pcp", "xml", "admin", "ica", "launch", "sessions"}
 # Words inside expression literals that are product/protocol vocabulary (kept)
 SAFE_WORDS = SAFE_PATH | SAFE_LOWER | {
+    "removed",  # marker for a secret that was taken out
     "host", "user-agent", "cookie", "set-cookie", "authorization", "accept", "accept-encoding", "accept-language",
     "content-type", "content-length", "location", "referer", "origin", "x-forwarded-for", "x-forwarded-proto",
     "x-forwarded-host", "x-real-ip", "x-citrix-via", "x-citrix-via-vip", "strict-transport-security", "x-frame-options",
@@ -409,6 +407,8 @@ class Anonymizer:
 
     def learn(self, cfg: Config) -> None:
         for et, ents in cfg.entities.items():
+            if et in ("route", "route6", "snmp community"):  # addresses and secrets are no names
+                continue
             cat = "users" if et in USER_ETYPES else ("hostnames" if et in HOST_ETYPES else "names")
             if not self.opt[cat]:
                 continue
@@ -506,9 +506,13 @@ class Anonymizer:
         low = (opt or "").lower()
         if not s:
             return s
-        if low in SECRETS or s == "***":
+        if is_secret_opt(low, s) or s == MASK:
             self.counts["secrets"] += 1
+            if s not in (MASK, "removed"):
+                self._sensitive.add(s)
             return "removed"
+        s = mask_text(s, "removed")
+        t = Token(s, t.quoted)
         if low in FILE_OPTS:
             return self._file(s)
         mi = _INTERNAL_SVC.match(s)
@@ -561,7 +565,9 @@ class Anonymizer:
                 self.counts["removed_comments"] += 1
                 return None
             self.counts["kept_comment"] += 1
-            return self.scrub(s)
+            return self.scrub(mask_comment(s, "removed"))
+        if "authorization" in s.lower():  # the header name can be a word of its own (rewrite action)
+            s = mask_line(s, "removed")
         toks = tokenize(s)
         if len(toks) == 1 and toks[0].text.lower() in ("done", "save"):
             return s
@@ -603,8 +609,10 @@ class Anonymizer:
             if skipping:
                 continue
             if opt is None:
-                if POSITIONAL_SECRETS.get(etype) == pos and t.text and verb in ("add", "set"):
+                if POSITIONAL_SECRETS.get(etype) == pos and t.text:
                     new = "removed"
+                    if t.text not in (MASK, "removed"):
+                        self._sensitive.add(t.text)
                     self.counts["secrets"] += 1
                 else:
                     new = self._value(t, None, etype)
@@ -747,7 +755,7 @@ def anonymize_paths(paths: list[str], out_dir: str, keep_literals: bool = False,
     for p in paths:
         pp = Path(p)
         files += sorted(f for f in (pp.rglob("*") if pp.is_dir() else [pp]) if f.is_file() and not f.name.startswith("."))
-    items = [(f.name, f.read_text(encoding="utf-8", errors="replace")) for f in files]
+    items = [(f.name, decode_config(f.read_bytes())) for f in files]
     out, st, an = anonymize_texts(items, options, keep_literals)
     od = Path(out_dir)
     od.mkdir(parents=True, exist_ok=True)

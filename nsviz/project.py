@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
-from .model import BUILTIN_CERTS, BUILTIN_MONITORS, INTERNAL_SERVICES, KEYWORD_NAMES, Edge, Graph, KIND_LABELS, is_ip, redact
+from .masking import MASK, POSITIONAL_SECRETS, is_secret_opt, mask_comment, mask_text
+from .model import BUILTIN_CERTS, BUILTIN_MONITORS, INTERNAL_SERVICES, KEYWORD_NAMES, Edge, Graph, KIND_LABELS, is_ip, norm_ip, redact
 from .linking import apply_map, collect
 from .parser import Config
 from .parser import FAMILIES, ONE_WORD
@@ -53,38 +54,77 @@ class Group:
     graph: Graph | None = None
 
 
-def _norm(cfg: Config) -> dict[str, str]:
-    out: dict[str, str] = {}
+def _norm(cfg: Config, mask: bool = False) -> dict[str, tuple[str, str, str]]:
+    """Comparison key -> (value, key to show, value to show). Values are compared as they are and shown masked."""
+    out: dict[str, tuple[str, str, str]] = {}
 
     def fmt(args, opts):
         o = " ".join(f"-{k} {' '.join(v)}".strip() for k, v in sorted(opts.items()) if k != "devno")
         return (" ".join(args) + " " + o).strip()
+
+    def hide(et, args, opts):
+        if not mask:
+            return args, opts
+        i = POSITIONAL_SECRETS.get(et)
+        a = [MASK if n == i else mask_text(x) for n, x in enumerate(args)]
+        # the header name can be an argument of its own (rewrite action): then the whole statement is needed to recognize it
+        if "authorization" in " ".join(args).lower():
+            a = [mask_text("authorization " + x)[len("authorization "):] for x in a]
+        return a, {k: [MASK if is_secret_opt(k, x) else mask_text(x) for x in v] for k, v in opts.items()}
     for et, d in cfg.entities.items():
         if et in NODE_SPECIFIC:
             continue
         for name, e in d.items():
             if et == "ns ip" and (e.opt("type") or "").upper() == "NSIP":
                 continue
-            out[f"{et} {name}".strip()] = fmt(e.args, e.opts)
+            key = f"{et} {name}".strip()
+            shown = f"{et} {MASK}" if mask and POSITIONAL_SECRETS.get(et) == 0 else key
+            out[key] = (fmt(e.args, e.opts), shown, fmt(*hide(et, e.args, e.opts)))
     for b in cfg.bindings:
         if b.etype in NODE_SPECIFIC_BINDS or b.etype in NODE_SPECIFIC:
             continue
-        out[f"bind {b.etype} {b.owner} {' '.join(b.args)} {' '.join(f'-{k} {chr(32).join(v)}' for k, v in sorted(b.opts.items()) if k != 'devno')}".strip()] = "gebunden"
+        head = f"bind {b.etype} {b.owner} "
+        out[(head + fmt(b.args, b.opts)).strip()] = ("gebunden", (head + fmt(*hide("", b.args, b.opts))).strip(), "gebunden")
     return out
 
 
-def diff_configs(a: Config, b: Config) -> list[dict]:
-    na, nb = _norm(a), _norm(b)
+def diff_configs(a: Config, b: Config, mask: bool = True) -> list[dict]:
+    na, nb = _norm(a, mask), _norm(b, mask)
     res = []
     for k in sorted(set(na) | set(nb)):
         if k in na and k in nb:
-            if na[k] != nb[k]:
-                res.append({"kind": "differs", "key": k, "a": na[k], "b": nb[k]})
+            if na[k][0] != nb[k][0]:
+                va, vb = na[k][2], nb[k][2]
+                note = " (masked value differs)" if va == vb else ""
+                res.append({"kind": "differs", "key": na[k][1], "a": va + note, "b": vb + note})
         elif k in na:
-            res.append({"kind": "only_a", "key": k, "a": na[k], "b": ""})
+            res.append({"kind": "only_a", "key": na[k][1], "a": na[k][2], "b": ""})
         else:
-            res.append({"kind": "only_b", "key": k, "a": "", "b": nb[k]})
+            res.append({"kind": "only_b", "key": nb[k][1], "a": "", "b": nb[k][2]})
     return res
+
+
+def unique_labels(files: list[Path]) -> list[str]:
+    """File names; files with the same name get as many parent folders as needed (``a/ns.conf``, ``b/ns.conf``). Lines are
+    identified by label and line number, so two files must never share a label."""
+    parts = [f.parts for f in files]
+    depth = [1] * len(files)
+    labels = ["/".join(p[-1:]) for p in parts]
+    while True:
+        dup = {x for x, n in Counter(labels).items() if n > 1}
+        grow = [i for i, x in enumerate(labels) if x in dup and depth[i] < len(parts[i])]
+        if not grow:
+            break
+        for i in grow:
+            depth[i] += 1
+            labels[i] = "/".join(p.strip("/\\") for p in parts[i][-depth[i]:])
+    out: list[str] = []
+    for x in labels:  # the same file given twice
+        y, i = x, 2
+        while y in out:
+            y, i = f"{x}#{i}", i + 1
+        out.append(y)
+    return out
 
 
 def _code_id() -> str:
@@ -144,7 +184,8 @@ class Project:
     # ---- Laden ----------------------------------------------------------------------------
     @classmethod
     def load(cls, paths: list[str], ha_pairs: list[tuple[str, str]] | None = None, roles: dict[str, str] | None = None,
-             redact: bool = True, link_map: dict | None = None, rule_config: dict | None = None) -> "Project":
+             redact: bool = True, link_map: dict | None = None, rule_config: dict | None = None, names: list[str] | None = None) -> "Project":
+        """``names``: labels for ``paths`` (files only), used for roles, pairs and in the report instead of the file names."""
         files: list[Path] = []
         for p in map(Path, paths):
             if p.is_dir():
@@ -155,28 +196,29 @@ class Project:
                 raise FileNotFoundError(p)
         if not files:
             raise FileNotFoundError("no configuration files found")
+        labels = list(names) if names and len(names) == len(files) else unique_labels(files)
+        same = Counter(f.name for f in files)
         devs: list[Device] = []
         skipped: list[str] = []
         used: set[str] = set()
-        for f in files:
-            cfg = Config.parse_file(f)
+        for f, label in zip(files, labels):
+            cfg = Config.parse_file(f, label)
             if not any(st.verb in ("add", "set", "bind", "enable") for st in cfg.statements):
-                skipped.append(f.name)  # does not look like an ns.conf (e.g. readme/license)
+                skipped.append(label)  # does not look like an ns.conf (e.g. readme/license)
                 continue
             name = cfg.hostname or f.stem
             base, i = name, 2
             while name in used:
                 name, i = f"{base}#{i}", i + 1
             used.add(name)
-            cfg.name = f.name
             d = Device(name, cfg)
-            r = (roles or {}).get(f.name) or (roles or {}).get(name)
+            r = (roles or {}).get(label) or (roles or {}).get(name) or ((roles or {}).get(f.name) if same[f.name] == 1 else None)
             if r:
                 d.role = r
             else:
                 hn = cfg.get("ha node", "0")
                 st = ((hn.opt("hastatus") if hn else "") or "").upper()
-                low = f.name.lower()
+                low = label.rsplit("/", 1)[-1].lower()
                 if st == "STAYPRIMARY" or re.search(r"(primary|prim|pri)\b|[-_.]pri[-_.]", low):
                     d.role = "primary"
                 elif st == "STAYSECONDARY" or re.search(r"(secondary|second|sec)\b|[-_.]sec[-_.]", low):
@@ -263,7 +305,7 @@ class Project:
             if g.kind != "ha" or len(g.devices) < 2:
                 continue
             a, b = g.devices[0], g.devices[1]
-            d = diff_configs(a.cfg, b.cfg)
+            d = diff_configs(a.cfg, b.cfg, self.redact)
             self.diffs[g.id] = [{**x, "a_dev": a.name, "b_dev": b.name} for x in d]
             if len(g.devices) > 2:
                 self.notes.append({"en": f"{g.name}: diff only between the first two devices (phase 1).",
@@ -298,7 +340,7 @@ class Project:
                     if not is_ip(host):
                         continue
                     for fe in h.graph.frontends:
-                        if fe["ip"] != host:
+                        if norm_ip(fe["ip"]) != norm_ip(host):
                             continue
                         conf = "high" if fe["port"] == port else "medium"
                         if conf == "medium" and be["proto"].upper() in ("DNS", "UDP", "ANY"):
@@ -333,7 +375,7 @@ class Project:
                     if h is g:
                         continue
                     for fe in h.graph.frontends:
-                        if fe["ip"] == ip and (not u["port"] or fe["port"] == u["port"]):
+                        if norm_ip(fe["ip"]) == norm_ip(ip) and (not u["port"] or fe["port"] == u["port"]):
                             self.extra_edges.append(Edge(u["node"], fe["node"], "doublehop", f"{u['via']} → {ip}:{fe['port']}{note}", True))
                             u["resolved"] = True
 
@@ -576,12 +618,22 @@ class Project:
                 text, anon = [], []
                 for i, raw in enumerate(cfg.lines, 1):
                     st = by_line.get(i)
-                    line = redact(st, self.redact) if st is not None else raw.rstrip()
+                    line = redact(st, self.redact) if st is not None else mask_comment(raw.rstrip()) if self.redact else raw.rstrip()
                     text.append(line)
                     anon.append(an.line(line) or "")
                 out.append({"file": cfg.name or cfg.path, "device": d.name, "group": g.id, "role": d.role, "version": cfg.version,
                             "lines": text, "anon": anon})
         return out
+
+    def _shown(self, o):
+        """Values that come from options or expressions: credentials inside the text are masked."""
+        if not self.redact:
+            return o
+        if isinstance(o, str):
+            return mask_text(o)
+        if isinstance(o, dict):
+            return {k: self._shown(v) for k, v in o.items()}
+        return [self._shown(v) for v in o] if isinstance(o, (list, tuple)) else o
 
     def to_dict(self) -> dict:
         an = self._anon()
@@ -590,7 +642,7 @@ class Project:
         for g in self.groups:
             for n in g.graph.nodes.values():
                 nodes.append({"id": n.id, "kind": n.kind, "label": n.label, "group": g.id, "etype": n.etype, "name": n.name,
-                              "props": {k: v for k, v in n.props.items() if not k.startswith("_")},
+                              "props": self._shown({k: v for k, v in n.props.items() if not k.startswith("_")}),
                               "lines": n.lines, "findings": n.findings, "dep": self.dep.get(n.id, {}),
                               "anon": {"label": an.names.get(n.name) or alab(n.label), "lines": [an.line(l["text"]) or "" for l in n.lines]}})
             for e in g.graph.edges:
@@ -621,8 +673,8 @@ class Project:
             "unresolved": [{**u, "group": g.id} for g in self.groups for u in g.graph.unresolved if not u.get("resolved") and not u.get("silent")],
             "linking": {**collect(self), "map": self.link_map},
             "chains": self.chains(),
-            "nfactor": {g.id: f for g in self.groups for f in [g.graph.auth_flows()] if f},
+            "nfactor": self._shown({g.id: f for g in self.groups for f in [g.graph.auth_flows()] if f}),
             "cleanup": getattr(self, "clean_summary", {}),
-            "gateway": {g.id: v for g in self.groups for v in [g.graph.gateway_view()] if v},
+            "gateway": self._shown({g.id: v for g in self.groups for v in [g.graph.gateway_view()] if v}),
             "configs": self._config_texts(an),
         }

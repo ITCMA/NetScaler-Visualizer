@@ -6,11 +6,13 @@ Beziehungen brauchen (verwaiste Objekte, tote Referenzen).
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 import sys
 from dataclasses import dataclass, field
 
-from .parser import quote, Binding, Config, Entity, Statement, is_option
+from .masking import is_secret_opt, mask_line
+from .parser import Binding, Config, Entity, Statement, entity_name, is_option
 
 VSERVER_TYPES = ["lb vserver", "cs vserver", "vpn vserver", "authentication vserver", "gslb vserver"]
 
@@ -99,12 +101,6 @@ BUILTIN_MONITORS = {
 KEYWORD_NAMES = {"NOPOLICY", "NOSCHEMA", "LSCHEMA_INT", "NO_DEFAULT", "NONE", "NEXT", "END", "USE_INVOCATION_RESULT"}
 BUILTIN_CERTS = {"ns-server-certificate", "ns-sftrust-certificate"}
 
-SECRET_OPTS = {
-    "password", "passwd", "keyvalue", "ldapbinddnpassword", "radkey", "secret", "secretkey",
-    "sharedsecret", "passphrase", "pempassword", "authpasswd", "privpasswd", "clientsecret",
-    "encryptedpassword", "accountpassword", "tacacssecret", "sessionkey", "serversecret",
-}
-
 _IP = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
 
@@ -117,36 +113,32 @@ def is_addressable(ip: str, port: str) -> bool:
 
 
 def is_ip(s: str) -> bool:
-    return bool(_IP.match(s or ""))
+    """IPv4 or IPv6 address (without prefix length)."""
+    s = s or ""
+    if _IP.match(s):
+        return True
+    if ":" not in s:
+        return False
+    try:
+        ipaddress.IPv6Address(s)
+    except ValueError:
+        return False
+    return True
+
+
+def norm_ip(s: str) -> str:
+    """Comparable form of an address: IPv6 has several spellings (2001:DB8:0::1 = 2001:db8::1)."""
+    if ":" in (s or ""):
+        try:
+            return str(ipaddress.IPv6Address(s))
+        except ValueError:
+            pass
+    return s
 
 
 def redact(st: Statement | Binding, enabled: bool = True) -> str:
     """Line with masked secrets (passwords, keys); the original stays in the model."""
-    if not enabled:
-        return st.raw
-    if isinstance(st, Binding):
-        return st.raw
-    toks = st.tokens
-    secret_opt = any(is_option(t) and t.text[1:].lower() in SECRET_OPTS for t in toks)
-    if not secret_opt and not (st.etype == "system user" and st.verb in ("add", "set") and len(st.args) > 1):
-        return st.raw  # nothing to mask: the line exactly as in the config (escapes kept, usable for a batch import)
-    out: list[str] = []
-    mask_next = False
-    for i, t in enumerate(toks):
-        txt = quote(t.text) if t.quoted else t.text
-        if is_option(t):
-            mask_next = t.text[1:].lower() in SECRET_OPTS
-            out.append(txt)
-            continue
-        if mask_next:
-            out.append("***")
-            continue
-        out.append(txt)
-    s = " ".join(out)
-    # positional password: add/set system user <name> <password>
-    if st.etype == "system user" and st.verb in ("add", "set") and len(st.args) > 1:
-        s = s.replace(st.args[1], "***", 1)
-    return s
+    return mask_line(st.raw) if enabled else st.raw
 
 
 @dataclass
@@ -233,7 +225,7 @@ class Graph:
         kind = self._kind(etype)
         if not kind:
             return None
-        n = Node(nid, kind, name, etype, name, group=self.gid, entity=ent)
+        n = Node(nid, kind, ent.args[0] if kind == "route" and ent.args else name, etype, name, group=self.gid, entity=ent)
         self.nodes[nid] = n
         self._fill(n)
         return nid
@@ -304,7 +296,7 @@ class Graph:
         cfg = self.cfg
         for st in cfg.statements:
             if st.verb in ("add", "set", "bind", "unbind", "link") and st.args:
-                self._stmt_idx.setdefault((st.etype, st.args[0]), []).append(st)
+                self._stmt_idx.setdefault((st.etype, entity_name(st.etype, st.args)), []).append(st)
         for e in cfg.of("server").values():
             if len(e.args) > 1:
                 self._server_ip[e.name] = e.args[1]
@@ -395,7 +387,7 @@ class Graph:
             if ip:
                 p["IP:Port"] = f"{ip}:{port}" if port else ip
             p["Addressing"] = "addressable" if is_addressable(ip, port) else "non-addressable (reachable only through other vServers/policies)"
-            if ip and port and is_ip(ip) and ip != "0.0.0.0" and port not in ("0", "*") and et != "gslb vserver":
+            if ip and port and is_ip(ip) and ip not in ("0.0.0.0", "::") and port not in ("0", "*") and et != "gslb vserver":
                 self.frontends.append({"node": n.id, "ip": ip, "port": port, "proto": proto, "etype": et, "name": e.name})
             st = o("state")
             p["Status"] = st or "ENABLED"
@@ -806,7 +798,7 @@ class Graph:
             if e is None:
                 return {}
             self._opt_names(e, names)
-            return {k: (" ".join(v) if v else "true") for k, v in e.opts.items() if k not in SECRET_OPTS}
+            return {k: (" ".join(v) if v else "true") for k, v in e.opts.items() if not is_secret_opt(k, " ".join(v))}
 
         def node(et: str, name: str) -> str:
             nid = self.nid(et, name)
@@ -978,7 +970,7 @@ class Graph:
                     ae = cfg.get(t, act)
                     self._opt_names(ae, names)
                     return {"name": act, "type": typ, "etype": t, "node": self.nid(t, act),
-                            "opts": {k: (" ".join(v) if v else "true") for k, v in ae.opts.items() if k not in SECRET_OPTS}}
+                            "opts": {k: (" ".join(v) if v else "true") for k, v in ae.opts.items() if not is_secret_opt(k, " ".join(v))}}
             if re.fullmatch(r"[A-Z_]+", act):
                 return {"name": act, "type": act}  # built-in (NO_AUTHN, ...)
             return {"name": act, "type": "", "missing": True}
@@ -1297,7 +1289,7 @@ class Graph:
             by_dns = not is_ip(ip) and ip.lower().rstrip(".") in self.dns_rec
             if by_dns:
                 ip = self.dns_rec[ip.lower().rstrip(".")]
-            hit = [fe for fe in self.frontends if fe["ip"] == ip and (not port or fe["port"] == port) and fe["node"] != nid]
+            hit = [fe for fe in self.frontends if norm_ip(fe["ip"]) == norm_ip(ip) and (not port or fe["port"] == port) and fe["node"] != nid]
             if is_ip(ip) and hit:
                 for fe in hit:
                     self._add_edge(nid, fe["node"], "route", f"{via} → vServer" + (" (local DNS record)" if by_dns else ""))

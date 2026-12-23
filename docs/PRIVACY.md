@@ -24,8 +24,12 @@ Treat configurations, reports, CSV and JSON exports and screenshots as customer 
    - The hygiene tests scan code, documentation, examples and scripts for secrets, e-mail addresses, absolute paths and
      forbidden references.
    - Enable GitHub secret scanning and push protection for the repository.
-5. **Masking.** Reports mask passwords and keys in embedded configuration lines by default. The masking is based on known
-   option names and is not a guarantee. Do not use `--no-redact` for anything that leaves your computer.
+5. **Masking.** Reports mask passwords and keys in embedded configuration lines by default. The masking covers the
+   configuration lines, evidence, HA differences, comparisons, JSON and CSV: options for passwords, keys, passphrases, salts
+   and tokens, SNMP communities, password positions of `system user` and `aaa user`, `Authorization` headers, user
+   information in URLs, and `password=...` in script arguments and comments. If two devices differ in a secret, the report
+   only says that the masked values differ. The masking is based on known option names and patterns and is not a guarantee: a
+   secret in a freely named place, for example as a value of a string map or as plain text in a comment, is not recognized. Do not use `--no-redact` for anything that leaves your computer.
 6. **Sharing a report** with the customer is a decision per engagement; check the contract and any non-disclosure
    agreement first, and share the report only with the customer who owns the data.
 7. **Minimize and delete.** Keep only what the engagement needs and delete configurations and reports when it ends,
