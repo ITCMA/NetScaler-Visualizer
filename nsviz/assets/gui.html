@@ -200,9 +200,9 @@ addEventListener('focus',async()=>{const e=$('#rest-sum');if(!restLast||!e)retur
 $('#rest-go').onclick=async()=>{
  $('#rest-go').disabled=true;$('#rest-busy').textContent=t('busy');$('#rest-res').innerHTML='';
  try{const r=await post('/api/restore',{files:files.map(f=>f.name),text:$('#rest-text').value,options:Object.fromEntries(anonOpts.map(o=>[o.key,o.fixed||o.on!==false]))});
-  const c=r.counts,q=`?t=${TOKEN}`,l=(p,k,cls)=>`<a class="btn${cls||''}" href="/restore/${r.id}/${p}" ${p.startsWith('view')?'target="_blank" rel="noopener"':'download'}>${esc(t(k))}</a>`;
+  const c=r.counts,q=`?t=${encodeURIComponent(TOKEN)}`,l=(p,k,cls)=>`<a class="btn${cls||''}" href="/restore/${encodeURIComponent(r.id)}/${p}" ${p.startsWith('view')?'target="_blank" rel="noopener"':'download'}>${esc(t(k))}</a>`;
   $('#rest-res').innerHTML=r.warnings.map(w=>`<p class="err">${esc(lang==='de'?w.de:w.en)}</p>`).join('')+`<p id="rest-sum" class="${c.check?'err':'ok'}">${esc(t('rest_sum',{f:r.source,...c}))}</p>`+
-   `<p>${l('view'+q+'&lang='+lang,'rest_view')} · ${l('changes'+q,'rest_chg')}${r.full?' · '+l('restored'+q,'rest_full'):''}</p><p class="err small">${esc(t('rest_warn'))}</p>`;
+   `<p>${l('view'+q+'&lang='+encodeURIComponent(lang),'rest_view')} · ${l('changes'+q,'rest_chg')}${r.full?' · '+l('restored'+q,'rest_full'):''}</p><p class="err small">${esc(t('rest_warn'))}</p>`;
   restLast={id:r.id,f:r.source};
  }catch(e){$('#rest-res').innerHTML=`<p class="err">${t('err')}: ${esc(e.message)}</p>`}
  $('#rest-busy').textContent='';restState()};
