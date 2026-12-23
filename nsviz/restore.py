@@ -140,6 +140,8 @@ class Row:
     single: bool = False  # a "set" from a list of commands: options that are not named stay as they are
     decision: str = ""  # "", accept or reject (decided by the user in the editor view)
     edited: str = ""  # corrected line
+    twin: bool = False  # the corrected line is the same as the "missing" one: nothing to do
+    hints: list[tuple[str, str]] = field(default_factory=list)  # (unknown name, original that is probably meant)
 
     @property
     def text(self) -> str:
@@ -161,7 +163,7 @@ class Row:
     def commands(self) -> list[str]:
         """Commands that bring the running config from the old to the new line. For changed objects they are derived from the
         differing options (set/unset)."""
-        if self.decision == "reject" or self.kind == "skipped":
+        if self.decision == "reject" or self.kind == "skipped" or self.twin:
             return []
         if self.kind == "removed":
             return ["# CHECK (removed): " + self.old]
@@ -194,7 +196,7 @@ class Row:
         return self.flags + [f for f in extra if f not in self.flags]
 
     def check(self) -> bool:
-        return not self.decision and bool(BLOCKING & set(self.reasons()))
+        return not self.decision and not self.twin and bool(BLOCKING & set(self.reasons()))
 
     def decide(self, action: str, text: str = "") -> None:
         """Decision from the editor view. ``text`` may contain masked values; they keep their current value."""
@@ -231,6 +233,10 @@ class Row:
         self.decision, self.edited = "accept", " ".join(out)
 
 
+class Unresolved(ValueError):
+    """The accepted line still contains a replacement name that is not in the mapping."""
+
+
 @dataclass
 class Result:
     device: str
@@ -239,10 +245,30 @@ class Result:
     warnings: list[str]
     unchanged: int
     entries: list  # result in order: str (line as in the original) or Row
+    pseudonym: re.Pattern | None = None  # looks like a replacement name of this mapping
+    saved: bool = True  # False: there are decisions that are not part of a download yet
 
     @property
     def rows(self) -> list[Row]:
         return [e for e in self.entries if isinstance(e, Row)]
+
+    def decide(self, n: int, action: str, text: str = "", force: bool = False) -> None:
+        """Decision for one place. A replacement name that is still in the line has to be confirmed (``force``)."""
+        row = self.rows[n]
+        if action == "accept" and not force and self.pseudonym and row.kind in ("changed", "added"):
+            left = [m.group(0) for m in self.pseudonym.finditer(text) if m.group(0) not in row.old]
+            if left:
+                raise Unresolved(left[0])
+        row.decide(action, text)
+        self.saved = False
+        gone = {}
+        for r in self.rows:
+            r.twin = False
+            if r.kind == "removed" and not r.decision:
+                gone.setdefault(_norm(r.old), r)
+        for r in self.rows:
+            if r.kind == "added" and r.decision == "accept" and (m := gone.pop(_norm(r.text), None)):
+                r.twin = m.twin = True
 
     def restored(self) -> str | None:
         """The whole config with the original values (contains secrets); None if only single commands came back."""
@@ -283,9 +309,9 @@ class Result:
                         if (k, p, t.text) not in old:
                             marks.append(x)
             rows.append({"kind": e.kind, "line": e.line, "old": mask_line(e.old), "new": mask_line(text), "check": e.check(),
-                         "decision": e.decision, "edited": bool(e.edited), "marks": sorted(set(marks)), "flags": [FLAGS[f][i] for f in e.reasons()]})
+                         "decision": e.decision or ("accept" if e.twin else ""), "edited": bool(e.edited), "hints": [] if e.decision else e.hints, "marks": sorted(set(marks)), "flags": [FLAGS[f][i] for f in e.reasons()]})
         return {"device": self.device, "source": self.source, "full": self.full, "warnings": [WARNINGS[w][i] for w in self.warnings],
-                "counts": self.counts(), "lines": lines, "rows": rows,
+                "counts": self.counts(), "saved": self.saved, "lines": lines, "rows": rows,
                 "parse": {"families": sorted(FAMILIES), "one_word": sorted(ONE_WORD)}}
 
 
@@ -345,6 +371,9 @@ class Restorer:
             return {v: k for k, v in reversed(list(key.get(name, {}).items()))}
         self.names = {**inv("filenames"), **inv("names")}
         self.kinds = {re.sub(r"_\d+.*$", "", v) for v in self.names}
+        # any spelling that resembles a replacement name: servicegroup_0072xxx, Servicegroup_0072, servicegroup_072
+        self.similar = re.compile(r"(?i)[\w-]*(?:" + "|".join(sorted(map(re.escape, self.kinds), key=len, reverse=True)) + r")_\d{3,}[\w-]*") \
+            if self.kinds else None
         self.hosts, self.domains, self.labels = inv("hosts"), inv("domains"), inv("labels")
         self.texts, self.words, self.paths = inv("texts"), inv("words"), inv("paths")
         self.macs, self.v6 = inv("macs"), inv("v6")
@@ -394,12 +423,14 @@ class Restorer:
                     return self.names[x]
                 if stem in self.names:
                     return self.names[stem] + dot + ext
-                if re.sub(r"_\d+$", "", stem) in self.kinds:
+                if re.sub(r"_\d+$", "", stem).lower() in self.kinds:
                     flags.append("pseudonym")
                 return x
             if k == "word" and not literal:
                 return x
             return {"v6": self.v6, "mac": self.macs, "path": self.paths, "text": self.texts, "word": self.words}[k].get(x, x)
+        if self.similar and any(m.group(0) not in dev.table for m in self.similar.finditer(_PSEUDO.sub("", s))):
+            flags.append("pseudonym")
         if _LOST_SECRET.search(s):
             flags.append("secret")
         if any(self.urls or m.group(0).startswith("0") for m in _LOST.finditer(s)):
@@ -427,6 +458,12 @@ class Restorer:
                 flags.append("ambiguous")
             return known.most_common(1)[0][0]
         return self.text(s, dev, flags, t.quoted or '"' in s)
+
+    def _similar(self, name: str) -> str | None:
+        """Original that is probably meant by a misspelled replacement name (an assumption, only offered to the user)."""
+        m = re.search(r"(?i)([a-z][a-z0-9]*_)(\d{3,})", name)
+        got = {self.names[x] for x in (m[1].lower() + m[2], m[1].lower() + m[2].zfill(4), m[1].lower() + m[2][:4]) if x in self.names} if m else set()
+        return got.pop() if len(got) == 1 else None
 
     # ---- lines ---------------------------------------------------------------------------
     @staticmethod
@@ -482,7 +519,10 @@ class Restorer:
                     out.append(_fmt(t))
             if gone:
                 flags.append("readded")
-        return Row("added", st.line, "", " ".join(out), list(dict.fromkeys(flags)), marks), base
+        row = Row("added", st.line, "", " ".join(out), list(dict.fromkeys(flags)), marks)
+        if "pseudonym" in flags:
+            row.hints = [(m.group(0), h) for m in self.similar.finditer(row.new) if (h := self._similar(m.group(0)))]
+        return row, base
 
     # ---- whole file ----------------------------------------------------------------------
     def restore(self, text: str, name: str = "") -> Result:
@@ -562,7 +602,7 @@ class Restorer:
             elif e not in used:
                 old = dev.original[dev.nums[e]]
                 entries.append(Row("removed", 0, old.strip(), "", ["removed"]) if dev.sent_st[e] else old)
-        return Result(dev.name, dev.source, full, warnings, unchanged, entries)
+        return Result(dev.name, dev.source, full, warnings, unchanged, entries, self.similar)
 
 
 def page(res: Result, lang: str = "en", edit: str = "") -> str:

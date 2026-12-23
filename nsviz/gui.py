@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from . import __version__, linking, report, tray
 from .parser import Config, decode_config
 from .project import CONF_SUFFIX, Project
+from .restore import Unresolved
 
 ASSET = Path(__file__).parent / "assets" / "gui.html"
 MAX_UPLOAD = 100 * 1024 * 1024  # per file; ns.conf files are small, this only protects against mistakes
@@ -164,9 +165,9 @@ class State:
         if not isinstance(n, int) or not 0 <= n < len(res.rows):
             raise ValueError("row")
         with self.lock:
-            res.rows[n].decide(str(opts.get("action")), str(opts.get("text") or ""))
+            res.decide(n, str(opts.get("action")), str(opts.get("text") or ""), opts.get("force") is True)
         view = res.view("de" if opts.get("lang") == "de" else "en")
-        return {k: view[k] for k in ("counts", "lines", "rows")}
+        return {k: view[k] for k in ("counts", "saved", "lines", "rows")}
 
     def analyze(self, opts: dict) -> dict:
         names = [n for n in opts.get("files", list(self.paths)) if n in self.paths]
@@ -279,7 +280,7 @@ def make_handler(st: State, port: int):
                     self.send_error(404)
             elif u.path.startswith("/restore/"):
                 from . import restore as rs
-                parts = u.path.split("/")  # /restore/<id>/<view|restored|changes>
+                parts = u.path.split("/")  # /restore/<id>/<view|status|restored|changes>
                 got = st.restored.get(parts[2]) if len(parts) > 3 else None
                 what = parts[3] if got else ""
                 if what == "view":
@@ -288,10 +289,14 @@ def make_handler(st: State, port: int):
                     self._send(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                {"Content-Security-Policy": "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer"})
                     return
+                if what == "status":
+                    self._json({"counts": got[1].counts(), "saved": got[1].saved})
+                    return
                 text = {"restored": got[1].restored, "changes": got[1].batch}[what]() if what in ("restored", "changes") else None
                 if text is None:
                     self.send_error(404)
                     return
+                got[1].saved = True
                 self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{what}-KEEP-PRIVATE.conf"'})
             elif u.path.startswith("/report/"):
                 rid = u.path.split("/")[2]
@@ -348,6 +353,8 @@ def make_handler(st: State, port: int):
                     threading.Thread(target=st.server.shutdown, daemon=True).start()
                 else:
                     self.send_error(404)
+            except Unresolved as e:
+                self._json({"error": str(e), "unresolved": str(e)}, 409)
             except (ValueError, FileNotFoundError, KeyError, json.JSONDecodeError) as e:
                 self._json({"error": str(e)}, 400)
 

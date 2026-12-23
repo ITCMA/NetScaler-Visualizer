@@ -11,7 +11,7 @@ from pathlib import Path
 from nsviz import cli
 from nsviz.anonymize import anonymize_texts, mapping
 from nsviz.gui import State
-from nsviz.restore import Restorer, digest, load_key, make_key, page
+from nsviz.restore import Restorer, Unresolved, digest, load_key, make_key, page
 
 ROOT = Path(__file__).resolve().parents[1]
 CONF = r'''#NS14.1 Build 1.1
@@ -79,6 +79,28 @@ class Restore(Base):
             r = self.rs.restore(command + f"\nset lb vserver {self.vserver} -timeout 5")
             self.assertIn(flag, r.rows[0].flags, command)
             self.assertTrue(r.batch().splitlines()[1].startswith("# CHECK ("), command)
+
+    def test_misspelled_replacement_names(self):
+        for bad in (self.service + "xxx", self.service.capitalize(), self.service.replace("_0", "_")):
+            r = self.rs.restore(f"bind lb vserver {self.vserver} {bad}")
+            self.assertIn("pseudonym", r.rows[0].flags, bad)
+            self.assertEqual(r.rows[0].hints, [(bad, "svc_web01")])
+            with self.assertRaises(Unresolved):
+                r.decide(0, "accept", r.rows[0].new)
+            self.assertTrue(r.saved)
+            r.decide(0, "accept", "bind lb vserver lb_shop svc_web01")
+            self.assertFalse(r.saved)
+            self.assertIn("\nbind lb vserver lb_shop svc_web01\n", r.batch())
+            r.decide(0, "accept", f"bind lb vserver lb_shop {bad}", force=True)
+        self.assertEqual(self.rs.restore(f"bind lb vserver {self.vserver} svc_new_1").rows[0].flags, [])
+
+    def test_correction_that_gives_the_original_line(self):
+        r = self.rs.restore(self.sent.replace(f"{self.vserver} {self.service} ", f"{self.vserver} {self.service}xxx "))
+        self.assertEqual([x.kind for x in r.rows], ["added", "removed"])
+        r.decide(0, "accept", "bind lb vserver lb_shop svc_web01 -weight 1")
+        self.assertEqual((r.counts()["check"], len(r.batch().splitlines()), r.restored()), (0, 1, CONF))
+        r.decide(0, "undo")
+        self.assertEqual(r.counts()["check"], 2)
 
     def test_names_hosts_and_networks(self):
         dom = self.name(r"(company\d+\.example)")

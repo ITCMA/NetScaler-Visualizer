@@ -7,7 +7,8 @@ interface may change between minor versions).
 ## [0.5.2] - 2026-12-23
 ### Added
 - Restore: `nsviz restore` and section 6 of the local interface turn an anonymized config that came back with changes (or only a few commands) into the original names, addresses and secrets. Unchanged lines become the original lines again, changed and new lines are translated value by value. Output: whole config, commands for the changes only, and an editor view.
-- Editor view for the restored config (own window): new, changed, missing and doubtful places in colour with the exact spot underlined, jump to the previous/next place (buttons, F8), whole config / changes only / to check, overview strip, search. In the local interface each place can be corrected, accepted or rejected there; the downloads follow the decisions.
+- Editor view for the restored config (own window): new, changed, missing and doubtful places in colour with the exact spot underlined, jump to the previous/next place (buttons, F8), whole config / changes only / to check, overview strip, search. In the local interface each place can be corrected, accepted or rejected there; the downloads follow the decisions. After the last place the view offers to save; closing with decisions that were not downloaded asks first.
+- Misspelled replacement names (`servicegroup_0072xxx`) are marked, with the probably meant original as a suggestion, and cannot be accepted by accident.
 - Whatever cannot be resolved (missing secrets, unknown pseudonyms, addresses outside the mapping, changed bindings) is written as a comment marked `CHECK` and is not active.
 ### Changed
 - The mapping table (`--map-file`, GUI) now also contains subnets, IPv6 addresses, the anonymized text and fingerprints of the originals, which are needed for restoring. It contains no secrets. In the JSON, the former `files` is now `filenames`. Mapping tables of earlier versions cannot be used for restoring.

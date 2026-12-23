@@ -22,13 +22,14 @@ body{display:block;margin:0;padding:0;height:100vh;overflow:hidden}
 #rs-tog{display:flex;gap:6px;flex-wrap:wrap}#rs-tog button{background:none;cursor:pointer;opacity:.45}#rs-tog button[aria-pressed=true]{opacity:1}
 #rs-edit{width:100%;min-height:96px;box-sizing:border-box;font:12px ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel2);color:var(--fg)}
 .rs-btn{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.rs-btn button{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}.rs-btn button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+#rs-act{margin:0 0 0 auto}.rs-btn a{border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--fg);text-decoration:none;display:inline-block}.rs-btn a.pri{background:var(--accent);color:#fff;border-color:var(--accent)}a:focus-visible{outline:3px solid var(--focus);outline-offset:1px}.rs-good{color:var(--cv-ok);font-weight:600}
 .rs-err{color:var(--cv-err);font-weight:600}
 button:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
 @media (max-width:900px){body{overflow:auto;height:auto}#rs-wrap{grid-template-columns:1fr;height:auto}.cv-main{height:65vh}}
 </style>
 </head>
 <body>
-<header id="rs-head"><h1 id="rs-title"></h1><span id="rs-sub" class="muted"></span></header>
+<header id="rs-head"><h1 id="rs-title"></h1><span id="rs-sub" class="muted"></span><span class="rs-btn" id="rs-act" hidden><button class="pri" id="rs-save"></button><button id="rs-close"></button></span></header>
 <div id="rs-warn" role="alert"></div>
 <div id="rs-wrap"><div class="cv-main">
 <div class="cv-bar2"><div id="cv-seg" role="group"></div><span class="cv-jump"><button id="cv-pv">◀</button><span id="cv-pos" aria-live="polite"></span><button id="cv-nx">▶</button></span><input id="cv-q" type="search"></div>
@@ -44,11 +45,15 @@ const T = {
   en: { title: 'Restored config', whole: 'Whole config', diff: 'Changes only', todo: 'To check', prev: 'Previous place (Shift+F8)', next: 'Next place (F8)', find: 'Search', partial: 'single commands',
     err: 'to check', warn: 'changed', note: 'new', dead: 'missing', ok: 'done', pick: 'Choose a marked line, or jump with ◀ ▶ or F8.', none: 'Unchanged line.', old: 'Original', neu: 'Returned file, translated back',
     gone: 'This line is missing in the returned file.', line: 'Line {n} of the returned file', accept: 'Accept', reject: 'Reject, keep the original', drop: 'Leave out', undo: 'Undo decision', keep: 'Keep the line', agree: 'Removal is correct',
-    hint: 'You can correct the line here. *** keeps the known secret; replace "removed" by the real value.', acc: 'Accepted.', rej: 'Rejected.', masked: 'Secrets are masked here; the files contain them.', ro: 'This page is read-only. Decisions are possible in the local interface (nsviz gui).', same: 'No differences.' },
+    hint: 'You can correct the line here. *** keeps the known secret; replace "removed" by the real value.', acc: 'Accepted.', rej: 'Rejected.', masked: 'Secrets are masked here; the files contain them.', ro: 'This page is read-only. Decisions are possible in the local interface (nsviz gui).', same: 'No differences.', alldone: 'Everything is checked. Next: “Save …”.',
+    save: 'Save …', close: 'Close', fin: 'Save the result', open: '{n} place(s) are still open. They are written as comments (# CHECK) and are not active.', noopen: 'All places are checked.', batch: 'Download changes (batch)', batchh: 'Only the commands for the differences, to run on the existing device. Test them first.', fullb: 'Download whole config', fullh: 'The complete config with the original values, to compare or archive.', priv: 'Both files contain original names and passwords.', later: 'Your decisions are kept until the interface is closed. You can come back to this view until then.',
+    unsaved: 'Your last decisions are not part of a download yet.', closeany: 'Close without saving', cancel: 'Back', saved: 'Downloaded.', left: '“{n}” is probably still a replacement name and does not exist on the device. Accept it anyway?', any: 'Accept anyway', meant: 'Probably meant (assumption): {n}', use: 'Insert' },
   de: { title: 'Zurückgewandelte Config', whole: 'Gesamte Config', diff: 'Nur Änderungen', todo: 'Zu prüfen', prev: 'Vorherige Stelle (Umschalt+F8)', next: 'Nächste Stelle (F8)', find: 'Suchen', partial: 'einzelne Befehle',
     err: 'zu prüfen', warn: 'geändert', note: 'neu', dead: 'fehlt', ok: 'erledigt', pick: 'Markierte Zeile anklicken oder mit ◀ ▶ bzw. F8 springen.', none: 'Unveränderte Zeile.', old: 'Original', neu: 'Gelieferte Datei, zurückgewandelt',
     gone: 'Diese Zeile fehlt in der gelieferten Datei.', line: 'Zeile {n} der gelieferten Datei', accept: 'Übernehmen', reject: 'Ablehnen, Original behalten', drop: 'Weglassen', undo: 'Entscheidung zurücknehmen', keep: 'Zeile behalten', agree: 'Entfernen ist richtig',
-    hint: 'Die Zeile kann hier korrigiert werden. *** behält das bekannte Secret; „removed“ durch den echten Wert ersetzen.', acc: 'Übernommen.', rej: 'Abgelehnt.', masked: 'Secrets sind hier maskiert, in den Dateien stehen sie im Klartext.', ro: 'Diese Seite ist nur zum Lesen. Entscheidungen sind in der lokalen Oberfläche (nsviz gui) möglich.', same: 'Keine Unterschiede.' } };
+    hint: 'Die Zeile kann hier korrigiert werden. *** behält das bekannte Secret; „removed“ durch den echten Wert ersetzen.', acc: 'Übernommen.', rej: 'Abgelehnt.', masked: 'Secrets sind hier maskiert, in den Dateien stehen sie im Klartext.', ro: 'Diese Seite ist nur zum Lesen. Entscheidungen sind in der lokalen Oberfläche (nsviz gui) möglich.', same: 'Keine Unterschiede.', alldone: 'Alles geprüft. Weiter mit „Speichern …“.',
+    save: 'Speichern …', close: 'Schließen', fin: 'Ergebnis speichern', open: '{n} Stelle(n) sind noch offen. Sie stehen als Kommentar (# CHECK) in den Dateien und sind nicht aktiv.', noopen: 'Alle Stellen sind geprüft.', batch: 'Änderungen herunterladen (Batch)', batchh: 'Nur die Befehle für die Unterschiede, zum Einspielen auf dem vorhandenen Gerät. Vorher testen.', fullb: 'Gesamte Config herunterladen', fullh: 'Die vollständige Config mit den Originalwerten, zum Vergleichen oder Ablegen.', priv: 'Beide Dateien enthalten Originalnamen und Kennwörter.', later: 'Deine Entscheidungen bleiben erhalten, bis die Oberfläche beendet wird. Bis dahin kannst du hierher zurückkommen.',
+    unsaved: 'Deine letzten Entscheidungen sind noch in keinem Download enthalten.', closeany: 'Ohne Speichern schließen', cancel: 'Zurück', saved: 'Heruntergeladen.', left: '„{n}“ ist vermutlich noch ein Ersatzname und auf dem Gerät nicht vorhanden. Trotzdem übernehmen?', any: 'Trotzdem übernehmen', meant: 'Vermutlich gemeint (Annahme): {n}', use: 'Einsetzen' } };
 const t = k => (T[R.lang] || T.en)[k], RH = 26, GL = { err: '✕', warn: '~', note: '+', dead: '–', ok: '✓' }, STS = Object.keys(GL);
 document.documentElement.lang = R.lang;
 const pref = (() => { try { return localStorage.getItem('nsviz.theme') } catch (e) { return null } })() || 'auto';
@@ -79,7 +84,7 @@ function paint() {
   $('#cv-rows').innerHTML = rows.length ? rows.slice(a, b).map(i => {
     const r = row(i), s = r && on.has(st(r)) ? st(r) : '';
     return `<div class="cv-ln${s ? ' cv-s-' + s : ''}${i === cur ? ' cv-sel' : ''}${q && text(i).toLowerCase().includes(q) ? ' cv-hit' : ''}" data-i="${i}" style="height:${RH}px"><i class="cv-bar"></i><b class="cv-no">${i + 1}</b><b class="cv-gl" aria-hidden="true">${s ? GL[s] : ''}</b><code>${code(i)}</code>${s ? `<span class="cv-chips"><span class="cv-chip cv-${s}">${esc(t(s))}</span></span>` : ''}</div>`;
-  }).join('') : `<p class="muted" style="padding:0 16px">${esc(t('same'))}</p>`;
+  }).join('') : `<p class="muted" style="padding:0 16px">${esc(t(flt === 'todo' && R.rows.length ? (R.edit ? 'alldone' : 'noopen') : 'same'))}</p>`;
   const l = places(); $('#cv-pos').textContent = `${l.includes(cur) ? l.indexOf(cur) + 1 : '–'} / ${l.length}`;
 }
 const places = () => rows.filter(i => { const r = row(i); return q ? text(i).toLowerCase().includes(q) : r && on.has(st(r)) && (flt !== 'todo' || r.check); });
@@ -89,7 +94,7 @@ function show(i) {
   paint(); detail();
 }
 function jump(d) { const l = places(); if (l.length) show(d > 0 ? l.find(x => x > cur) ?? l[0] : [...l].reverse().find(x => x < cur) ?? l[l.length - 1]); }
-function detail(err) {
+function detail(err, ask) {
   const box = $('#cv-detail'), r = cur >= 0 ? row(cur) : null;
   if (!r) { box.innerHTML = `<p>${esc(cur >= 0 ? t('none') : t('pick'))}</p><p class="muted small">${esc(t('masked'))}</p>${R.edit ? '' : `<p class="muted small">${esc(t('ro'))}</p>`}`; return; }
   const s = st(r), can = R.edit && !r.decision, ed = can && r.kind !== 'removed' && r.kind !== 'skipped';
@@ -97,16 +102,41 @@ function detail(err) {
     (r.flags.length ? `<ul>${r.flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '') + (r.kind === 'removed' && !r.flags.length ? `<p>${esc(t('gone'))}</p>` : '') +
     (r.old ? `<h4>${esc(t('old'))}</h4><pre class="cv-pre">${esc(r.old)}</pre>` : '') +
     (r.new ? `<h4><label for="rs-edit">${esc(t('neu'))}</label></h4>` + (ed ? `<textarea id="rs-edit" spellcheck="false">${esc(r.new)}</textarea><p class="muted small">${esc(t('hint'))}</p>` : `<pre class="cv-pre">${esc(r.new)}</pre>`) : '') +
+    (ed ? r.hints.map((h, i) => `<p>${esc(t('meant').replace('{n}', h[1]))}</p><div class="rs-btn"><button data-h="${i}">${esc(t('use'))}</button></div>`).join('') : '') +
     (r.decision ? `<p>${esc(t(r.decision === 'accept' ? 'acc' : 'rej'))}</p>` : '') + (err ? `<p class="rs-err" role="alert">${esc(err)}</p>` : '') +
-    (R.edit ? `<div class="rs-btn">${r.decision ? `<button data-a="undo">${esc(t('undo'))}</button>` : (r.kind === 'skipped' ? '' : `<button class="pri" data-a="accept">${esc(t(r.kind === 'removed' ? 'agree' : 'accept'))}</button>`) + `<button data-a="reject">${esc(t(r.kind === 'removed' ? 'keep' : r.old ? 'reject' : 'drop'))}</button>`}</div>` : `<p class="muted small">${esc(t('ro'))}</p>`);
+    (R.edit ? `<div class="rs-btn">${r.decision ? `<button data-a="undo">${esc(t('undo'))}</button>` : (r.kind === 'skipped' ? '' : `<button class="pri" data-a="accept">${esc(t(ask ? 'any' : r.kind === 'removed' ? 'agree' : 'accept'))}</button>`) + `<button data-a="reject">${esc(t(r.kind === 'removed' ? 'keep' : r.old ? 'reject' : 'drop'))}</button>`}</div>` : `<p class="muted small">${esc(t('ro'))}</p>`);
   box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-    const body = { row: R.lines[cur], action: b.dataset.a, text: $('#rs-edit') ? $('#rs-edit').value : '', lang: R.lang };
+    const body = { row: R.lines[cur], action: b.dataset.a, text: $('#rs-edit') ? $('#rs-edit').value : '', lang: R.lang, force: !!ask && b.dataset.a === 'accept' };
     try {
-      const x = await fetch(R.edit, { method: 'POST', body: JSON.stringify(body) }), j = await x.json(); if (!x.ok) throw new Error(j.error || x.status);
-      R = { ...R, ...j }; build(); detail();
-    } catch (e) { const v = body.text; detail(e.message); if ($('#rs-edit')) $('#rs-edit').value = v; }
+      const x = await fetch(R.edit, { method: 'POST', body: JSON.stringify(body) }), j = await x.json();
+      if (!x.ok) { const v = body.text; j.unresolved ? detail(t('left').replace('{n}', j.unresolved), true) : detail(j.error || x.status); if ($('#rs-edit')) $('#rs-edit').value = v; return; }
+      R = { ...R, ...j }; build();
+      const todo = R.lines.map((_, i) => i).filter(i => { const r = row(i); return r && r.check; });
+      if (b.dataset.a === 'undo') detail();
+      else if (!todo.length) finish();
+      else show(todo.find(i => i > cur) ?? todo[0]);  // straight to the next open place
+    } catch (e) { detail(e.message); }
   });
+  box.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const h = r.hints[+b.dataset.h], e = $('#rs-edit'); e.value = e.value.split(h[0]).join(h[1]); e.focus(); });
 }
+// saving and leaving
+const link = k => R.edit.replace('/api/', '/').replace('?', `/${k}?`);
+function finish(closing) {
+  const n = R.rows.filter(r => r.check).length, box = $('#cv-detail');
+  box.innerHTML = `<h3>${esc(t('fin'))}</h3><p class="${n ? 'rs-err' : 'rs-good'}">${esc(t(n ? 'open' : 'noopen').replace('{n}', n))}</p>` + (closing ? `<p class="rs-err" role="alert">${esc(t('unsaved'))}</p>` : '') +
+    `<div class="rs-btn"><a class="pri" data-d href="${esc(link('changes'))}" download>${esc(t('batch'))}</a></div><p class="muted small">${esc(t('batchh'))}</p>` +
+    (R.full ? `<div class="rs-btn"><a data-d href="${esc(link('restored'))}" download>${esc(t('fullb'))}</a></div><p class="muted small">${esc(t('fullh'))}</p>` : '') +
+    `<p class="muted small">${esc(t('priv'))} ${esc(t('later'))}</p><p id="rs-ok" class="rs-good" role="status"></p><div class="rs-btn">${closing ? `<button id="rs-any">${esc(t('closeany'))}</button><button id="rs-back">${esc(t('cancel'))}</button>` : `<button id="rs-end">${esc(t('close'))}</button>`}</div>`;
+  box.querySelectorAll('[data-d]').forEach(a => a.onclick = () => { R.saved = true; $('#rs-ok').textContent = t('saved'); });
+  if (closing) { $('#rs-any').onclick = leave; $('#rs-back').onclick = () => detail(); } else $('#rs-end').onclick = close_;
+}
+function close_() { R.saved ? leave() : finish(true); }
+function leave() {
+  R.saved = true; window.close();
+  setTimeout(() => { location.href = '/' + R.edit.slice(R.edit.indexOf('?')); }, 300);  // the browser does not let a page close this tab: back to the start page
+}
+addEventListener('beforeunload', e => { if (R.edit && !R.saved) { e.preventDefault(); e.returnValue = ''; } });
+if (R.edit) { $('#rs-act').hidden = false; $('#rs-save').textContent = t('save'); $('#rs-save').onclick = () => finish(); $('#rs-close').textContent = t('close'); $('#rs-close').onclick = close_; }
 document.title = t('title') + ' · ' + R.source; $('#rs-title').textContent = t('title'); $('#rs-sub').textContent = R.source + (R.full ? '' : ' · ' + t('partial'));
 $('#rs-warn').innerHTML = R.warnings.map(w => `<p>${esc(w)}</p>`).join('');
 for (const [id, k, d] of [['#cv-pv', 'prev', -1], ['#cv-nx', 'next', 1]]) { const b = $(id); b.title = t(k); b.setAttribute('aria-label', t(k)); b.onclick = () => jump(d); }
