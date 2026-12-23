@@ -4,6 +4,10 @@ interface may change between minor versions).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-23
+### Security
+- Hardening after three code-scanning findings (no exploitable path was found; the values involved come from the program itself): HTTP header values of the local interface are stripped of line breaks and checked for control characters; the download links of the restore result encode the id, language and token; the editor view builds the return address from the encoded token only.
+
 ## [0.5.2] - 2026-12-23
 ### Added
 - Restore: `nsviz restore` and section 6 of the local interface turn an anonymized config that came back with changes (or only a few commands) into the original names, addresses and secrets. Unchanged lines become the original lines again, changed and new lines are translated value by value. Output: whole config, commands for the changes only, and an editor view.

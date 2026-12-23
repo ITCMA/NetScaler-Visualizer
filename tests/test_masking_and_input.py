@@ -191,3 +191,24 @@ class Input(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeaderValues(unittest.TestCase):
+    def test_no_line_breaks_in_header_values(self):
+        from nsviz.gui import _header_value
+        self.assertEqual(_header_value('attachment; filename="a b.conf"'), 'attachment; filename="a b.conf"')
+        self.assertEqual(_header_value("x\r\nSet-Cookie: a=b"), "xSet-Cookie: a=b")
+        for bad in ("x\x00y", "x\x7fy"):
+            with self.assertRaises(ValueError):
+                _header_value(bad)
+
+
+class PageHardening(unittest.TestCase):
+    def test_pages_encode_server_values_and_check_the_return_address(self):
+        root = Path(__file__).resolve().parent.parent / "nsviz" / "assets"
+        gui = (root / "gui.html").read_text(encoding="utf-8")
+        self.assertIn("encodeURIComponent(r.id)", gui)
+        self.assertIn("encodeURIComponent(lang)", gui)
+        self.assertIn("encodeURIComponent(TOKEN)", gui)
+        restore = (root / "restore.html").read_text(encoding="utf-8")
+        self.assertIn("encodeURIComponent(new URLSearchParams(R.edit", restore)

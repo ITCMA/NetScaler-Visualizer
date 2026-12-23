@@ -37,6 +37,14 @@ def _safe_name(name: str) -> str:
     return base[:120]
 
 
+def _header_value(value: str) -> str:
+    """Header values never contain line breaks or control characters (no response splitting)."""
+    v = str(value).replace("\r", "").replace("\n", "")
+    if any(ord(c) < 32 and c != "\t" or ord(c) == 127 for c in v):
+        raise ValueError("invalid header value")
+    return v
+
+
 def _looks_like_conf(p: Path) -> bool:
     return p.is_file() and (p.suffix.lower() in CONF_SUFFIX or "ns.conf" in p.name.lower())
 
@@ -223,12 +231,12 @@ def make_handler(st: State, port: int):
 
         def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
             self.send_response(code)
-            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Type", _header_value(ctype))
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             for k, v in (extra or {}).items():
-                self.send_header(k, v)
+                self.send_header(_header_value(k), _header_value(v))
             self.end_headers()
             self.wfile.write(body)
 
