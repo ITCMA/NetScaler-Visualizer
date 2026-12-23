@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from . import __version__, linking, report, tray
 from .parser import Config, decode_config
 from .project import CONF_SUFFIX, Project
+from .restore import Unresolved
 
 ASSET = Path(__file__).parent / "assets" / "gui.html"
 MAX_UPLOAD = 100 * 1024 * 1024  # per file; ns.conf files are small, this only protects against mistakes
@@ -50,7 +51,8 @@ class State:
         self.paths: dict[str, Path] = {}      # display name -> file (uploads and referenced local paths)
         self.extra: dict[str, Path] = {}      # hosts / map files
         self.reports: dict[str, str] = {}
-        self.anon: dict[str, dict] = {}       # id -> {"files": [(name, text)], "map": dict | None}
+        self.anon: dict[str, dict] = {}       # id -> {"files": [(name, text)], "map": dict, "offer": bool}
+        self.restored: dict[str, tuple] = {}  # id -> (name of the returned file, restore.Result)
         self.lock = threading.Lock()
         self.server: ThreadingHTTPServer | None = None
 
@@ -91,7 +93,8 @@ class State:
             self.extra.clear()
             self.reports.clear()
             self.anon.clear()
-        for sub in ("conf", "hosts", "map", "rules"):
+            self.restored.clear()
+        for sub in ("conf", "hosts", "map", "rules", "returned", "anonmap"):
             shutil.rmtree(self.dir / sub, ignore_errors=True)
 
     def describe(self) -> list[dict]:
@@ -119,8 +122,52 @@ class State:
         items = [(n, decode_config(self.paths[n].read_bytes())) for n in names]
         out, st, a = an.anonymize_texts(items, options)
         rid = secrets.token_urlsafe(8)
-        self.anon[rid] = {"files": out, "map": an.mapping(a) if opts.get("map") else None}
+        self.anon[rid] = {"files": out, "map": an.mapping(a), "offer": bool(opts.get("map"))}
         return {"id": rid, "files": [n for n, _ in out], "stats": st}
+
+    def restore(self, opts: dict) -> dict:
+        """Turn a returned file (uploaded or pasted) back. The mapping comes from the chosen table, from an anonymization in
+        this session, or is calculated again from the loaded originals."""
+        from . import anonymize as an
+        from . import restore as rs
+        items = [(n, decode_config(self.paths[n].read_bytes())) for n in opts.get("files", list(self.paths)) if n in self.paths]
+        if not items:
+            raise ValueError("no config files selected")
+        text = str(opts.get("text") or "")
+        name = "pasted.conf"
+        if not text.strip():
+            if "returned" not in self.extra:
+                raise ValueError("no returned file selected")
+            name, text = self.extra["returned"].name, decode_config(self.extra["returned"].read_bytes())
+        restorer = None
+        if "anonmap" in self.extra:
+            restorer = rs.Restorer(rs.load_key(self.extra["anonmap"].read_text(encoding="utf-8")), items)
+        else:
+            for a in reversed(list(self.anon.values())):
+                try:
+                    restorer = rs.Restorer(a["map"], items)
+                    break
+                except ValueError:  # made from other files
+                    continue
+        if restorer is None:
+            options = {k: bool(v) for k, v in (opts.get("options") or {}).items() if k in an.OPTIONS}
+            restorer = rs.Restorer(rs.make_key(items, options), items)
+        res = restorer.restore(text, name)
+        rid = secrets.token_urlsafe(8)
+        self.restored[rid] = (name, res)
+        return {"id": rid, "source": res.source, "full": res.full, "counts": res.counts(),
+                "warnings": [{"en": rs.WARNINGS[w][0], "de": rs.WARNINGS[w][1]} for w in res.warnings]}
+
+    def decide(self, rid: str, opts: dict) -> dict:
+        """Decision for one place in the editor view of a restored config."""
+        res = self.restored[rid][1]
+        n = opts.get("row")
+        if not isinstance(n, int) or not 0 <= n < len(res.rows):
+            raise ValueError("row")
+        with self.lock:
+            res.decide(n, str(opts.get("action")), str(opts.get("text") or ""), opts.get("force") is True)
+        view = res.view("de" if opts.get("lang") == "de" else "en")
+        return {k: view[k] for k in ("counts", "saved", "lines", "rows")}
 
     def analyze(self, opts: dict) -> dict:
         names = [n for n in opts.get("files", list(self.paths)) if n in self.paths]
@@ -223,7 +270,7 @@ def make_handler(st: State, port: int):
                         for n, t in res["files"]:
                             z.writestr(n, t)
                     self._send(200, buf.getvalue(), "application/zip", {"Content-Disposition": 'attachment; filename="anonymized-configs.zip"'})
-                elif what == "map" and res["map"] is not None:
+                elif what == "map" and res["offer"]:
                     self._send(200, json.dumps(res["map"], ensure_ascii=False, indent=1).encode("utf-8"), "application/json",
                                {"Content-Disposition": 'attachment; filename="anonymization-map-KEEP-PRIVATE.json"'})
                 elif what.isdigit() and int(what) < len(res["files"]):
@@ -231,6 +278,26 @@ def make_handler(st: State, port: int):
                     self._send(200, t.encode("utf-8"), "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{n}"'})
                 else:
                     self.send_error(404)
+            elif u.path.startswith("/restore/"):
+                from . import restore as rs
+                parts = u.path.split("/")  # /restore/<id>/<view|status|restored|changes>
+                got = st.restored.get(parts[2]) if len(parts) > 3 else None
+                what = parts[3] if got else ""
+                if what == "view":
+                    lang = "de" if (parse_qs(u.query).get("lang") or [""])[0] == "de" else "en"
+                    html = rs.page(got[1], lang, f"/api/restore/{parts[2]}?t={st.token}")
+                    self._send(200, html.encode("utf-8"), "text/html; charset=utf-8",
+                               {"Content-Security-Policy": "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer"})
+                    return
+                if what == "status":
+                    self._json({"counts": got[1].counts(), "saved": got[1].saved})
+                    return
+                text = {"restored": got[1].restored, "changes": got[1].batch}[what]() if what in ("restored", "changes") else None
+                if text is None:
+                    self.send_error(404)
+                    return
+                got[1].saved = True
+                self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{what}-KEEP-PRIVATE.conf"'})
             elif u.path.startswith("/report/"):
                 rid = u.path.split("/")[2]
                 html = st.reports.get(rid)
@@ -250,7 +317,7 @@ def make_handler(st: State, port: int):
             try:
                 if u.path == "/api/upload":
                     kind = (q.get("kind") or ["conf"])[0]
-                    if kind not in ("conf", "hosts", "map", "rules"):
+                    if kind not in ("conf", "hosts", "map", "rules", "returned", "anonmap"):
                         raise ValueError("kind")
                     name = st.add_upload(kind, (q.get("name") or ["config"])[0], self._body(MAX_UPLOAD))
                     self._json({"name": name})
@@ -272,6 +339,10 @@ def make_handler(st: State, port: int):
                     self._json({"ok": True})
                 elif u.path == "/api/anonymize":
                     self._json(st.anonymize(json.loads(self._body(MAX_JSON) or b"{}")))
+                elif u.path == "/api/restore":
+                    self._json(st.restore(json.loads(self._body(MAX_UPLOAD) or b"{}")))
+                elif u.path.startswith("/api/restore/"):
+                    self._json(st.decide(u.path.split("/")[3], json.loads(self._body(MAX_JSON) or b"{}")))
                 elif u.path == "/api/analyze":
                     self._json(st.analyze(json.loads(self._body(MAX_JSON) or b"{}")))
                 elif u.path == "/api/reset":
@@ -282,6 +353,8 @@ def make_handler(st: State, port: int):
                     threading.Thread(target=st.server.shutdown, daemon=True).start()
                 else:
                     self.send_error(404)
+            except Unresolved as e:
+                self._json({"error": str(e), "unresolved": str(e)}, 409)
             except (ValueError, FileNotFoundError, KeyError, json.JSONDecodeError) as e:
                 self._json({"error": str(e)}, 400)
 

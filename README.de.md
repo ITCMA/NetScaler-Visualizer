@@ -82,6 +82,8 @@ python3 -m nsviz compare before/ after/ -o compare.html
 # anonymisierte Kopien von Konfigurationen, siehe docs/PRIVACY.de.md
 python3 -m nsviz anonymize configs/ -o anonymized/
 python3 -m nsviz anonymize configs/ -o anonymized/ --keep ips --remove comments,timezone,location
+# geänderte anonymisierte Konfiguration zurückwandeln
+python3 -m nsviz restore returned.conf --original configs/ --map-file private/map.json -o private/restored
 
 # Regelkatalog
 python3 -m nsviz rules --markdown --lang de > docs/RULES.de.md
@@ -154,6 +156,9 @@ oder anonymisierte Namen verwendet werden.
 durch konsistente Pseudonyme, entfernt Geheimnisse immer und vergleicht die Struktur vor und nach der Anonymisierung.
 Kommentare, Zeitzone und Standortdaten bleiben erhalten, sofern Sie sie nicht entfernen lassen. Siehe
 [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
+
+`nsviz restore` (Abschnitt 6) wandelt die anonymisierte Konfiguration nach Änderungen durch Dritte zurück und zeigt neue und
+fragliche Stellen in einer Editor-Ansicht, in der sie sich korrigieren, übernehmen oder ablehnen lassen.
 
 ### Sprachen und Barrierefreiheit
 Die Oberfläche steht in Englisch, Deutsch, Französisch, Spanisch, Portugiesisch, Japanisch, Chinesisch und Hindi zur

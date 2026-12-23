@@ -29,9 +29,10 @@ ns.conf ──► parser.py ──► Config (entities, bindings, features)
 | `linking.py` | Cross-device links: FQDN targets, link maps, optional DNS resolution (started manually). |
 | `compare.py` | Comparison of two configuration states: added, removed and changed objects, new and resolved findings. |
 | `anonymize.py` | Consistent pseudonymization of configurations, with a structure check before and after. |
+| `restore.py`, `assets/restore.html` | Turns a changed anonymized configuration back into the original values; editor view for the review. |
 | `report.py`, `assets/` | Embeds data, texts (`assets/i18n/`, 8 languages) and libraries into one HTML file. |
 | `gui.py` | Local web interface (127.0.0.1 only, access token, host check, upload limits). |
-| `cli.py` | Command line: `analyze`, `compare`, `anonymize`, `gui`, `resolve`, `rules`. |
+| `cli.py` | Command line: `analyze`, `compare`, `anonymize`, `restore`, `gui`, `resolve`, `rules`. |
 
 ## Rules
 A rule only evaluates facts that are explicitly present in the configuration. Where a statement depends on defaults or on
