@@ -109,15 +109,3 @@ def mask_line(line: str, mask: str = MASK) -> str:
                 txt = new
         out.append(quote(txt) if t.quoted else txt)
     return " ".join(out) if changed else whole
-
-
-def secret_values(cfg) -> set[str]:
-    """All option and positional secrets of a parsed config (used to check an output for leftovers; never write them out)."""
-    vals: set[str] = set()
-    for st in cfg.statements:
-        for k, v in st.opts.items():
-            vals |= {x for x in v if is_secret_opt(k, x)}
-        i = POSITIONAL_SECRETS.get(st.etype)
-        if i is not None and len(st.args) > i:
-            vals.add(st.args[i])
-    return {v for v in vals if v and v != MASK}

@@ -13,7 +13,7 @@ from nsviz.project import Project
 
 HEAD = "#NS14.1 Build 1.1\nset ns config -IPAddress 192.0.2.{ip} -netmask 255.255.255.0\nset ns hostname adc{n}\nadd ha node 1 192.0.2.{peer}\n"
 # @ is replaced by a marker that must not appear in any output
-SECRETS = r'''# old password was @comment
+SAMPLE_CONFIG = r'''# old password was @comment
 #add authentication ldapAction old -serverIP 192.0.2.9 -ldapBindDnPassword @commented
 add authentication ldapAction ldap1 -serverIP 192.0.2.5 -ldapBindDnPassword @ldap -encrypted
 add authentication radiusAction rad1 -serverIP 192.0.2.6 -radKey @rad
@@ -47,7 +47,7 @@ def pair(folder: Path) -> list[Path]:
         f = folder / f"node{n}" / "ns.conf"
         f.parent.mkdir()
         # the user name separator in the URL is a real @, so only markers followed by a letter group are replaced
-        body = SECRETS.replace("@app.", "\0app.").replace("@", f"LEAK{n}x").replace("\0", "@")
+        body = SAMPLE_CONFIG.replace("@app.", "\0app.").replace("@", f"LEAK{n}x").replace("\0", "@")
         f.write_text(HEAD.format(ip=ip, peer=peer, n=n) + body, encoding="utf-8")
         out.append(f)
     return out
