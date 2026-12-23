@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, linking, report, tray
-from .parser import Config
+from .parser import Config, decode_config
 from .project import CONF_SUFFIX, Project
 
 ASSET = Path(__file__).parent / "assets" / "gui.html"
@@ -58,9 +58,10 @@ class State:
         name = _safe_name(name)
         folder = self.dir / kind
         folder.mkdir(exist_ok=True)
-        target, i = folder / name, 2
-        while target.exists():
-            target = folder / f"{target.stem}_{i}{target.suffix}"
+        base = target = folder / name
+        i = 2
+        while target.exists() or (kind == "conf" and target.name in self.paths):  # also names of files added by path
+            target = folder / f"{base.stem}_{i}{base.suffix}"
             i += 1
         target.write_bytes(data)
         with self.lock:
@@ -90,7 +91,7 @@ class State:
             self.extra.clear()
             self.reports.clear()
             self.anon.clear()
-        for sub in ("conf", "hosts", "map"):
+        for sub in ("conf", "hosts", "map", "rules"):
             shutil.rmtree(self.dir / sub, ignore_errors=True)
 
     def describe(self) -> list[dict]:
@@ -115,14 +116,15 @@ class State:
         if not names:
             raise ValueError("no config files selected")
         options = {k: bool(v) for k, v in (opts.get("options") or {}).items() if k in an.OPTIONS}
-        items = [(n, self.paths[n].read_text(encoding="utf-8", errors="replace")) for n in names]
+        items = [(n, decode_config(self.paths[n].read_bytes())) for n in names]
         out, st, a = an.anonymize_texts(items, options)
         rid = secrets.token_urlsafe(8)
         self.anon[rid] = {"files": out, "map": an.mapping(a) if opts.get("map") else None}
         return {"id": rid, "files": [n for n, _ in out], "stats": st}
 
     def analyze(self, opts: dict) -> dict:
-        files = [self.paths[n] for n in opts.get("files", list(self.paths)) if n in self.paths]
+        names = [n for n in opts.get("files", list(self.paths)) if n in self.paths]
+        files = [self.paths[n] for n in names]
         if not files:
             raise ValueError("no config files selected")
         pairs = [tuple(x[:2]) for x in opts.get("ha", []) if isinstance(x, list) and len(x) >= 2]
@@ -137,7 +139,8 @@ class State:
         if "rules" in self.extra:
             from . import ruleconfig
             rc = ruleconfig.load(str(self.extra["rules"]))
-        proj = Project.load([str(f) for f in files], pairs, roles, redact=bool(opts.get("redact", True)), link_map=lm, rule_config=rc)
+        proj = Project.load([str(f) for f in files], pairs, roles, redact=bool(opts.get("redact", True)), link_map=lm, rule_config=rc,
+                            names=names)
         title = str(opts.get("title") or "NetScaler Visualizer")[:120]
         html = report.render(proj, title, debug=self.debug)
         rid = secrets.token_urlsafe(8)

@@ -321,7 +321,7 @@
  },
  "TLS-002": {
   "title": "TLS 1.0/1.1 enabled",
-  "rationale": "TLS 1.0 and 1.1 are considered obsolete; TR-02102-2 recommends TLS 1.2/1.3.",
+  "rationale": "TLS 1.0 and 1.1 are considered obsolete; TR-02102-2 recommends TLS 1.2/1.3. A ns.conf does not list settings that have their default value; the vendor documentation shows both versions enabled in the default SSL profile. If they are not mentioned, the finding is reported as likely, with severity medium; a newer build may have another default.",
   "remediation": "`-tls1 DISABLED -tls11 DISABLED` on the vServer or SSL profile."
  },
  "TLS-003": {

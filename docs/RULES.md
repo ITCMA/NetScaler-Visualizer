@@ -664,7 +664,7 @@ Generated with `python -m nsviz rules --markdown`. Every rule has a severity, a 
 ### TLS-002 – TLS 1.0/1.1 enabled
 
 - **Severity:** high · **Confidence:** certain
-- **Rationale:** TLS 1.0 and 1.1 are considered obsolete; TR-02102-2 recommends TLS 1.2/1.3.
+- **Rationale:** TLS 1.0 and 1.1 are considered obsolete; TR-02102-2 recommends TLS 1.2/1.3. A ns.conf does not list settings that have their default value; the vendor documentation shows both versions enabled in the default SSL profile. If they are not mentioned, the finding is reported as likely, with severity medium; a newer build may have another default.
 - **Remediation:** `-tls1 DISABLED -tls11 DISABLED` on the vServer or SSL profile.
 - **Sources:** NIST SP 800-52 Rev. 2 (Guidelines for the Selection, Configuration, and Use of TLS); BSI TR-02102-2 (Verwendung von Transport Layer Security)
 

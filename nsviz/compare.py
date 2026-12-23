@@ -13,8 +13,9 @@ import re
 from pathlib import Path
 
 from . import __version__
+from .masking import MASK
 from .model import redact
-from .parser import SINGLETONS
+from .parser import entity_name
 from .project import Project
 
 _DEVNO = re.compile(r"\s+-devno\s+\d+")
@@ -30,7 +31,7 @@ def _objects(cfg) -> dict[tuple[str, str], collections.Counter]:
     for st in cfg.statements:
         if st.verb not in ("add", "set", "unset", "bind", "unbind", "link", "unlink", "rm"):
             continue
-        name = "" if st.etype in SINGLETONS else (st.args[0] if st.args else "")
+        name = MASK if st.etype == "snmp community" and st.args else entity_name(st.etype, st.args)
         res.setdefault((st.etype, name), collections.Counter())[_norm(st)] += 1
     return res
 

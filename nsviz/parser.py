@@ -52,6 +52,26 @@ SINGLETONS = {
 }
 
 
+def entity_name(etype: str, args: list[str]) -> str:
+    """Name under which an object is kept: the first argument. Several routes may share a network, they are told apart by
+    network, netmask and gateway."""
+    if etype in SINGLETONS or not args:
+        return ""
+    if etype in ("route", "route6") and len(args) > 1:
+        return " ".join(args[:3])
+    return args[0]
+
+
+def decode_config(data: bytes) -> str:
+    """Text of a config file. Windows editors may add a byte order mark or save as UTF-16 ("Unicode")."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    head = data[:400]
+    if len(head) >= 8 and head.count(0) > len(head) // 3:  # UTF-16 without a mark: every second byte of ASCII text is zero
+        return data.decode("utf-16-le" if head[1:2] == b"\0" else "utf-16-be", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
+
+
 @dataclass
 class Token:
     text: str
@@ -273,10 +293,10 @@ class Config:
                     self.disabled_features |= names
             return
         if v == "add":
-            name = "" if et in SINGLETONS else (st.args[0] if st.args else "")
+            name = entity_name(et, st.args)
             self._put(st, name, False)
         elif v == "set":
-            name = "" if et in SINGLETONS or not st.args else st.args[0]
+            name = entity_name(et, st.args)
             d = self.entities.setdefault(et, {})
             e = d.get(name)
             if e is None:
@@ -290,14 +310,14 @@ class Config:
                     e.args = list(st.args)
                 e.stmts.append(st)
         elif v == "unset":
-            name = "" if et in SINGLETONS or not st.args else st.args[0]
+            name = entity_name(et, st.args)
             e = self.of(et).get(name)
             if e:
                 for k in list(st.opts) + [a.lstrip("-").lower() for a in st.args[1:]]:
                     e.opts.pop(k, None)
                 e.stmts.append(st)
         elif v == "rm":
-            name = "" if et in SINGLETONS or not st.args else st.args[0]
+            name = entity_name(et, st.args)
             self.of(et).pop(name, None)
         elif v == "bind":
             if et.endswith("global"):
@@ -339,6 +359,7 @@ class Config:
     @classmethod
     def parse_text(cls, text: str, name: str = "", path: str = "") -> "Config":
         cfg = cls(name, path)
+        text = text.removeprefix("\ufeff")
         # A config copied from a web page or an export can be HTML-encoded (&quot; instead of "). Without any real
         # double quote in the file, quoted values would be split at blanks, so the entities are decoded first.
         if "&quot;" in text and '"' not in text:
@@ -364,10 +385,10 @@ class Config:
         return cfg
 
     @classmethod
-    def parse_file(cls, path: str | Path) -> "Config":
+    def parse_file(cls, path: str | Path, name: str = "") -> "Config":
+        """``name`` replaces the file name as label; it must be unique within a project."""
         p = Path(path)
-        text = p.read_text(encoding="utf-8", errors="replace")
-        return cls.parse_text(text, name=p.name, path=str(p))
+        return cls.parse_text(decode_config(p.read_bytes()), name=name or p.name, path=str(p))
 
 
 def quote(text: str) -> str:

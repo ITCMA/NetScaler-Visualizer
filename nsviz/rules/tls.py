@@ -26,6 +26,11 @@ def tls10(ctx):
         old = [v for v, k in (("TLS 1.0", "tls1"), ("TLS 1.1", "tls11")) if s.get(k) == "ENABLED"]
         if old:
             yield ctx.finding("TLS-002", vs, versions=" + ".join(old))
+        elif vs.args[1].upper() != "DTLS" and not s.get("_unknown"):
+            # not set anywhere: the vendor default applies, which is ENABLED for both versions
+            default = [v for v, k in (("TLS 1.0", "tls1"), ("TLS 1.1", "tls11")) if k not in s]
+            if default:
+                yield ctx.finding("TLS-002.default", vs, severity="medium", versions=" + ".join(default))
 
 
 @rule("TLS-003", "high", "compliance", [NIST52, TR, SDG])

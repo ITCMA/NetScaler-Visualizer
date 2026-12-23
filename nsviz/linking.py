@@ -101,7 +101,10 @@ def parse_hosts_text(text: str) -> dict[str, str]:
         names = [t for t in toks if not is_ip(t)]
         if len(ips) == 1:
             for nm in names:
-                hosts[nm.lower().rstrip(".")] = ips[0]
+                key = nm.lower().rstrip(".")
+                if ":" in ips[0] and key in hosts:  # both address families listed: IPv4 is kept
+                    continue
+                hosts[key] = ips[0]
     return hosts
 
 

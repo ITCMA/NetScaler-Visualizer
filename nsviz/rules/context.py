@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..masking import mask_line
 from ..model import Graph, redact
 from ..parser import Config, Entity
 from . import Finding, render_messages
@@ -31,6 +32,8 @@ class Ctx:
             etype, name = etype or ent.etype, name or ent.name
             line = line or ent.line
         node = self.graph.node_for(etype, name) if etype else None
+        if evidence is not None and self.graph.redact:  # rules pass raw lines
+            evidence = [mask_line(x) for x in evidence]
         return Finding(self.rule.id, severity or self.rule.severity,
                        render_messages(key, **{"etype": etype, "name": name, **params}), self.device,
                        etype, name, self.cfg.name, line,
@@ -66,6 +69,8 @@ class Ctx:
                     if v:
                         res[k] = v.upper()
         res["_profile"] = prof_name or ""
+        if prof_name and not prof and not prof_name.lower().startswith("ns_default_ssl_profile"):
+            res["_unknown"] = "profile"  # bound, but not part of this file: no statement about its settings
         return res
 
     def cipher_names(self, vs_or_profile: str, etype: str) -> list[str]:

@@ -4,6 +4,19 @@ interface may change between minor versions).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-23
+### Security
+- HA differences and their evidence showed passwords and keys unmasked in the report, JSON and CSV. All outputs now use the same masking; a differing secret is reported as "masked value differs". Reports created with earlier versions from HA pairs should be treated like the original configuration.
+- Masking and anonymization now also cover `-passcrypt`, `-secondaryPassword`, `-salt`, `-psk`, `-applicationSecret`, `-sitePassword`, `-kcdPassword`, `-domainUserPasswd` and similar options, SNMP communities, `Authorization` headers, user information in URLs, and passwords in script arguments and comments. Limits: see `docs/PRIVACY.md`.
+### Fixed
+- Cleanup: with several files of the same name, references of one file could be read from the other, so an object could be marked as safe to delete although its name was still used.
+- `TLS-002` now also reports TLS 1.0/1.1 when they are not configured, because the vendor default is enabled (severity medium; explicitly enabled stays high). Virtual servers with a profile that is not part of the file are left out.
+- Files with the same name from different folders are kept apart (`a/ns.conf`, `b/ns.conf`), also for roles and HA pairs; an upload in the GUI no longer replaces a file that was added by path.
+- Files with a byte order mark or in UTF-16 are read correctly.
+- IPv6 addresses of servers are treated as addresses, not as host names, and are used for linking.
+- Several routes to the same network address (different netmask or gateway) are no longer merged into one.
+- Anonymization: the marker `removed` is no longer replaced by a pseudonym.
+
 ## [0.5.0] - 2026-12-10
 ### Added
 - Config tab: the loaded `ns.conf` as text with syntax colours (command, object type, name, option, value, comment) in the left margin a status bar and symbol per finding (not by colour alone), dead/unused configuration dimmed, wavy underline at the affected text (rules can name it with `span`), finding navigation, search and a switcher between the loaded configs. Secrets are masked; an anonymized report shows the anonymized lines.

@@ -25,7 +25,12 @@ Konfigurationen, Reports, CSV- und JSON-Exporte und Screenshots wie Kundendaten 
      und unzulässigen Verweisen.
    - GitHub Secret Scanning und Push Protection für das Repository aktivieren.
 5. **Maskierung.** Reports maskieren Kennwörter und Schlüssel in eingebetteten Konfigurationszeilen standardmäßig. Die
-   Maskierung beruht auf bekannten Optionsnamen und ist keine Garantie. `--no-redact` nicht für Material verwenden, das den
+   Maskierung gilt für Konfigurationszeilen, Belege, HA-Unterschiede, Vergleiche, JSON und CSV: Optionen für Kennwörter,
+   Schlüssel, Passphrasen, Salts und Tokens, SNMP-Communities, die Kennwortpositionen von `system user` und `aaa user`,
+   `Authorization`-Header, Benutzerangaben in URLs sowie `password=...` in Skriptargumenten und Kommentaren. Unterscheiden
+   sich zwei Geräte in einem Secret, nennt der Report nur, dass die maskierten Werte abweichen. Die Maskierung beruht auf
+   bekannten Optionsnamen und Mustern und ist keine Garantie: Ein Secret an frei benannter Stelle, etwa als Wert einer String
+   Map oder als Fließtext in einem Kommentar, wird nicht erkannt. `--no-redact` nicht für Material verwenden, das den
    eigenen Rechner verlässt.
 6. **Weitergabe eines Reports** an den Kunden ist eine Entscheidung je Projekt; vorher Vertrag und etwaige
    Geheimhaltungsvereinbarung prüfen und den Report nur dem Kunden geben, dem die Daten gehören.
