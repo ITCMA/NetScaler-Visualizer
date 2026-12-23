@@ -57,6 +57,50 @@ def _rules_markdown(lang: str = "en") -> str:
     return "\n".join(out)
 
 
+def _anon_options(args) -> dict | None:
+    """Options for the anonymizer from --keep and --remove; None after an error message."""
+    from .anonymize import OPTIONAL
+    keep = {k.strip() for k in args.keep.split(",") if k.strip()}
+    remove = {k.strip() for k in args.remove.split(",") if k.strip()}
+    bad = sorted(remove - set(OPTIONAL))
+    if bad:
+        print(f"Error: unknown category for --remove: {', '.join(bad)} (allowed: {', '.join(OPTIONAL)})", file=sys.stderr)
+        return None
+    opts = {k: False for k in keep if k != "secrets" and k not in OPTIONAL}
+    opts.update({k: True for k in remove})
+    return opts
+
+
+def _restore(args) -> int:
+    from . import restore
+    from .anonymize import read_configs
+    from .parser import decode_config
+    opts = _anon_options(args)
+    if opts is None:
+        return 2
+    try:
+        originals = read_configs(args.original)
+        key = restore.load_key(Path(args.map_file).read_text(encoding="utf-8")) if args.map_file else \
+            restore.make_key(originals, opts, args.keep_literals)
+        rs = restore.Restorer(key, originals)
+        results = [(Path(f).name, rs.restore(decode_config(Path(f).read_bytes()), Path(f).name)) for f in args.returned]
+    except (OSError, ValueError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    check = 0
+    for name, text in restore.outputs(results, args.lang):
+        restore.write_private(Path(args.output) / name, text)
+    for name, r in results:
+        c = r.counts()
+        check += c["check"]
+        print(f"{name}: {'complete config' if r.full else 'single commands'} for {r.source}; {c['unchanged']} unchanged, {c['changed']} changed, "
+              f"{c['added']} new, {c['removed']} missing; to check: {c['check']}")
+        for x in r.warnings:
+            print("  Warning: " + restore.WARNINGS[x][1 if args.lang == "de" else 0])
+    print(f"Written to {args.output}. The files contain customer data and secrets: keep them private, review the changes and test them before use.")
+    return 3 if check else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="nsviz", description="Read, check and visualize NetScaler ns.conf files as an offline HTML report")
     ap.add_argument("--version", action="version", version=f"nsviz {__version__} (code {_code_id()})")
@@ -82,6 +126,16 @@ def main(argv: list[str] | None = None) -> int:
     z.add_argument("--map-file", metavar="FILE", help="also write the reverse mapping (as sensitive as the input!)")
     z.add_argument("--keep", default="", metavar="CATS", help="comma-separated categories NOT to anonymize: names,users,hostnames,ips,fqdns,urls,text,literals,files (secrets are always removed)")
     z.add_argument("--remove", default="", metavar="CATS", help="comma-separated optional data to remove (off by default): comments,timezone,location")
+    w = sub.add_parser("restore", help="turn a changed anonymized config (or a few commands) back into the original names, addresses and secrets")
+    w.add_argument("returned", nargs="+", help="file(s) that came back from support or an AI tool")
+    w.add_argument("--original", nargs="+", required=True, metavar="PATH", help="the original ns.conf files or folders that were anonymized")
+    w.add_argument("-o", "--output", required=True, help="output folder (created; the results contain customer data and secrets)")
+    w.add_argument("--map-file", metavar="FILE", help="mapping table written by 'anonymize --map-file' (recommended; otherwise it is calculated "
+                   "again from the same originals and the same --keep/--remove/--keep-literals)")
+    w.add_argument("--keep", default="", metavar="CATS", help="as used for anonymize (only without --map-file)")
+    w.add_argument("--remove", default="", metavar="CATS", help="as used for anonymize (only without --map-file)")
+    w.add_argument("--keep-literals", action="store_true", help="as used for anonymize (only without --map-file)")
+    w.add_argument("--lang", choices=["en", "de"], default="en", help="language of the review texts")
     c = sub.add_parser("compare", help="compare two configuration states (before/after) and list added, removed and changed objects")
     c.add_argument("old", help="ns.conf file or folder: state before the change")
     c.add_argument("new", help="ns.conf file or folder: state after the change")
@@ -114,15 +168,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "anonymize":
         from .anonymize import anonymize_paths
-        keep = {k.strip() for k in args.keep.split(",") if k.strip()}
-        remove = {k.strip() for k in args.remove.split(",") if k.strip()}
-        from .anonymize import OPTIONAL
-        bad = sorted(remove - set(OPTIONAL))
-        if bad:
-            print(f"Error: unknown category for --remove: {', '.join(bad)} (allowed: {', '.join(OPTIONAL)})", file=sys.stderr)
+        opts = _anon_options(args)
+        if opts is None:
             return 2
-        opts = {k: False for k in keep if k != "secrets" and k not in OPTIONAL}
-        opts.update({k: True for k in remove})
         st = anonymize_paths(args.paths, args.output, args.keep_literals, args.map_file, opts)
         print(f"{st['files']} config(s) written to {args.output}; statements {st['statements_in']} -> {st['statements_out']}; "
               f"{st['names']} names, {st['ips']} subnets, {st['hosts']} hosts/e-mails replaced; possible leftovers to review: {st['leaks']}")
@@ -131,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  please check: {r['file']} line {r['line']}")
         print("Review the result manually before using it outside the private folder.")
         return 0 if st["statements_in"] == st["statements_out"] and st["structure_ok"] else 3
+
+    if args.cmd == "restore":
+        return _restore(args)
 
     if args.cmd == "compare":
         import json as _json

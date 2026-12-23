@@ -55,11 +55,29 @@ The default is to anonymize as much as possible:
 - String literals in policy expressions are replaced by `lit`; `--keep-literals` keeps them with hosts, IPs and names
   still replaced.
 - The same input maps to the same pseudonym across all files of one run, so HA pairs and double-hop chains stay linked.
-- No reverse mapping is stored unless `--map-file` is given; that file is as sensitive as the input.
+- No reverse mapping is stored unless `--map-file` is given; that file is as sensitive as the input. It contains no secrets.
 
 The tool compares the number of statements before and after and lists possible leftovers. Review the result manually before
 it leaves your computer: values that can only be identified from context, such as internal naming schemes in comments, can
 be missed.
+
+## Restoring a changed configuration
+If support or an AI tool returns the anonymized configuration with changes, or only a few commands, they can be turned back:
+
+```bash
+python3 -m nsviz anonymize ns.conf -o anonymized/ --map-file private/map.json
+python3 -m nsviz restore returned.conf --original ns.conf --map-file private/map.json -o private/restored
+```
+- The unchanged original is required; everything is processed locally. Without `--map-file` the mapping is calculated again,
+  which needs the same originals, the same options and the same version of the tool.
+- An unchanged line becomes the original line again, including its secrets. In changed lines a secret is only filled in if the
+  same object had it at the same place. New secrets must be entered by hand.
+- New names stay as delivered. A new address in a known /24 network is moved to the original network; other addresses from the
+  anonymized ranges cannot be mapped.
+- Doubtful lines are written as comments (`# CHECK`). If the other side renamed pseudonyms, there is no reliable mapping. Values
+  that the anonymization removed for good, such as URL query values, only come back in unchanged values.
+- The commands for changed objects are derived from the differences (`set`/`unset`). Review them and test them on a test system.
+- The results contain original names and secrets. They are never part of a report or export; the editor view masks secrets.
 
 ## Statistics without content
 `python3 scripts/corpus_stats.py <folder>` detects duplicate configurations (same content apart from comments, blank lines,

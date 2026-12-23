@@ -59,11 +59,32 @@ Standardmäßig wird so viel wie möglich anonymisiert:
   weiterhin ersetzt werden.
 - Dieselbe Eingabe ergibt über alle Dateien eines Laufs dasselbe Pseudonym, sodass HA-Paare und Double-Hop-Ketten verbunden
   bleiben.
-- Eine Rückabbildung wird nur mit `--map-file` gespeichert; diese Datei ist so sensibel wie die Eingabe.
+- Eine Rückabbildung wird nur mit `--map-file` gespeichert; diese Datei ist so sensibel wie die Eingabe. Sie enthält keine
+  Secrets.
 
 Das Werkzeug vergleicht die Zahl der Anweisungen vorher und nachher und listet mögliche Reste auf. Das Ergebnis vor der
 Weitergabe manuell prüfen: Werte, die nur aus dem Zusammenhang erkennbar sind, etwa interne Namensschemata in Kommentaren,
 können übersehen werden.
+
+## Geänderte Konfiguration zurückwandeln
+Liefert der Support oder ein KI-Werkzeug die anonymisierte Konfiguration mit Änderungen oder nur einzelne Befehle zurück, lassen
+sie sich zurückwandeln:
+
+```bash
+python3 -m nsviz anonymize ns.conf -o anonymized/ --map-file private/map.json
+python3 -m nsviz restore returned.conf --original ns.conf --map-file private/map.json -o private/restored --lang de
+```
+- Das unveränderte Original ist nötig; alles wird lokal verarbeitet. Ohne `--map-file` wird die Zuordnung neu berechnet, was
+  dieselben Originale, dieselben Optionen und dieselbe Version des Werkzeugs voraussetzt.
+- Eine unveränderte Zeile wird wieder zur Originalzeile, einschließlich ihrer Secrets. In geänderten Zeilen wird ein Secret nur
+  eingesetzt, wenn dasselbe Objekt es an derselben Stelle hatte. Neue Secrets sind von Hand einzutragen.
+- Neue Namen bleiben wie geliefert. Eine neue Adresse in einem bekannten /24-Netz wird ins Originalnetz übertragen; andere
+  Adressen aus den anonymisierten Bereichen lassen sich nicht zuordnen.
+- Fragliche Zeilen werden als Kommentar geschrieben (`# CHECK`). Hat die Gegenseite Pseudonyme umbenannt, gibt es keine
+  verlässliche Zuordnung. Endgültig entfernte Werte, etwa Query-Werte in URLs, kommen nur in unveränderten Werten zurück.
+- Die Befehle für geänderte Objekte werden aus den Unterschieden abgeleitet (`set`/`unset`). Prüfen und auf einem Testsystem testen.
+- Die Ergebnisse enthalten Originalnamen und Secrets. Sie sind nie Teil eines Reports oder Exports; die Editor-Ansicht maskiert
+  Secrets.
 
 ## Statistik ohne Inhalte
 `python3 scripts/corpus_stats.py <Ordner>` erkennt doppelte Konfigurationen (gleicher Inhalt bis auf Kommentare, Leerzeilen,

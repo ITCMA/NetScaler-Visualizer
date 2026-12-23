@@ -11,7 +11,8 @@ Design goals
 - Every category can be switched off (``options``); all are on by default.
 - A structure check compares the original and the anonymized config (statements, objects and connections by type), so a
   loss of information is detected instead of assumed.
-- No reverse mapping is stored unless it is asked for explicitly (that file is as sensitive as the input).
+- No reverse mapping is stored unless it is asked for explicitly (that file is as sensitive as the input). With it and the
+  original, ``restore.py`` turns a changed copy back.
 
 The result should still be looked over before it leaves the private folder (see docs/PRIVACY.md).
 """
@@ -22,9 +23,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from . import __version__
 from .masking import MASK, POSITIONAL_SECRETS, is_secret_opt, mask_comment, mask_line, mask_text
 from .model import BUILTIN_CERTS, BUILTIN_MONITORS, KEYWORD_NAMES, Graph, is_ip
 from .parser import Config, FAMILIES, ONE_WORD, Token, decode_config, is_option, quote, tokenize
+from .restore import FORMAT, VERSION, digest
 
 # ---- categories ---------------------------------------------------------------------------------
 OPTIONS = {  # key: (English label, German label). "secrets" cannot be switched off; see DEFAULT_OPTIONS for the preselection.
@@ -176,6 +179,8 @@ class Anonymizer:
         self._keywords: set[str] = set()
         self._private_names: set[str] = set()  # FQDNs that resolve to a private IP in the configs (internal evidence)
         self._dom_n = {"int": 0, "ext": 0}
+        self.kept_lines: list[int] = []      # source line (from 0) of every line of the last text()
+        self.results: list[dict] = []        # per file: names, fingerprint of the original, anonymized text (for restoring)
 
     # ---- mappings -------------------------------------------------------------------------
     def _name(self, original: str, kind: str = "obj") -> str:
@@ -204,9 +209,13 @@ class Anonymizer:
         self._sensitive.add(whole)
         self.counts["ips"] += 1
         # private stays private (10.0.0.0/8), public -> 198.18.0.0/15 (reserved, never routed); /24 grouping and host part kept
-        new = f"10.{i // 256 % 256}.{i % 256}.{d}" if priv else f"198.{18 + i // 256 % 2}.{i % 256}.{d}"
+        new = f"{self.subnet(priv, i)}.{d}"
         self._produced_ips.add(new)
         return new
+
+    @staticmethod
+    def subnet(private: bool, i: int) -> str:
+        return f"10.{i // 256 % 256}.{i % 256}" if private else f"198.{18 + i // 256 % 2}.{i % 256}"
 
     def _v6(self, m: re.Match) -> str:
         s = m.group(0)
@@ -630,10 +639,12 @@ class Anonymizer:
 
     def text(self, raw: str) -> str:
         out = []
-        for ln in raw.splitlines():
+        self.kept_lines = []
+        for i, ln in enumerate(raw.splitlines()):
             r = self.line(ln)
             if r:
                 out.append(r)
+                self.kept_lines.append(i)
         return self.finalize("\n".join(out) + "\n")
 
     def finalize(self, text: str) -> str:
@@ -717,6 +728,7 @@ def anonymize_texts(items: list[tuple[str, str]], options: dict | None = None, k
         marker = "-primary" if re.search(r"primary|[-_.]pri[-_.]|\bpri\b", low) else (
             "-secondary" if re.search(r"secondary|[-_.]sec[-_.]|\bsec\b", low) else "")
         out.append((f"device-{i:03d}{marker}.conf", res))
+        an.results.append({"name": out[-1][0], "source": n, "sha256": digest(t), "text": res, "lines": an.kept_lines})
         a, b = structure(t), structure(res)
         for cat, ets in DROP_ETYPES.items():  # statements removed on request are not a loss
             if an.opt[cat]:
@@ -742,8 +754,20 @@ def anonymize_texts(items: list[tuple[str, str]], options: dict | None = None, k
 
 
 def mapping(an: Anonymizer) -> dict:
-    return {"names": an.names, "hosts": an.hosts, "domains": an.domains, "labels": an.labels, "paths": an.paths,
-            "words": an.words, "texts": an.texts, "files": an.files, "macs": an.macs}
+    """Mapping table for restoring a changed copy (see restore.py). It holds no secrets, but all original names."""
+    return {"format": FORMAT, "version": VERSION, "tool": __version__, "options": an.opt,
+            "names": an.names, "hosts": an.hosts, "domains": an.domains, "labels": an.labels, "paths": an.paths,
+            "words": an.words, "texts": an.texts, "files": an.results, "filenames": an.files, "macs": an.macs, "v6": an.v6,
+            "subnets": {an.subnet(k[0] == "p", i): ".".join(k[1:]) for k, i in an.subnets.items()}}
+
+
+def read_configs(paths: list[str]) -> list[tuple[str, str]]:
+    """(file name, text) of the files and of all files below the folders, always in the same order."""
+    files = []
+    for p in paths:
+        pp = Path(p)
+        files += sorted(f for f in (pp.rglob("*") if pp.is_dir() else [pp]) if f.is_file() and not f.name.startswith("."))
+    return [(f.name, decode_config(f.read_bytes())) for f in files]
 
 
 def anonymize_paths(paths: list[str], out_dir: str, keep_literals: bool = False, map_file: str | None = None,
@@ -751,11 +775,7 @@ def anonymize_paths(paths: list[str], out_dir: str, keep_literals: bool = False,
     """Anonymize all config files below ``paths`` into ``out_dir``. Returns aggregate, content-free statistics."""
     import json
 
-    files = []
-    for p in paths:
-        pp = Path(p)
-        files += sorted(f for f in (pp.rglob("*") if pp.is_dir() else [pp]) if f.is_file() and not f.name.startswith("."))
-    items = [(f.name, decode_config(f.read_bytes())) for f in files]
+    items = read_configs(paths)
     out, st, an = anonymize_texts(items, options, keep_literals)
     od = Path(out_dir)
     od.mkdir(parents=True, exist_ok=True)

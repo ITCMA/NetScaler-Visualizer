@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>NetScaler Visualizer</title>
+<style>/*__CSS__*/</style>
+<style>
+/* restore view: check = red, changed = orange, new = blue, missing = grey, done = green */
+:root{--cv-ok:#1a7f37}:root[data-resolved=dark]{--cv-ok:#56d364}
+body{display:block;margin:0;padding:0;height:100vh;overflow:hidden}
+#rs-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px}#rs-head h1{font-size:15px;margin:0}
+#rs-warn p{margin:0 16px 8px;color:var(--cv-err);font-weight:600}
+#rs-wrap{display:grid;grid-template-columns:1fr minmax(300px,400px);gap:12px;padding:0 16px 14px;height:calc(100vh - 60px)}
+#rs-wrap aside{overflow:auto;background:var(--panel);border-radius:var(--rg);box-shadow:var(--shadow);padding:14px}
+.cv-bar2{flex-wrap:wrap}.cv-no{width:52px}
+.cv-s-err{background:color-mix(in srgb,var(--cv-err) 16%,transparent)}.cv-s-warn{background:color-mix(in srgb,var(--cv-warn) 14%,transparent)}
+.cv-s-note{background:color-mix(in srgb,var(--cv-note) 13%,transparent)}.cv-s-dead code{text-decoration:line-through;opacity:.65}
+.cv-s-ok{background:color-mix(in srgb,var(--cv-ok) 12%,transparent)}.cv-s-ok .cv-bar{background:var(--cv-ok)}.cv-s-ok .cv-gl,.cv-chip.cv-ok{color:var(--cv-ok)}#cv-mini .cv-m-ok{background:var(--cv-ok)}
+.cv-w{border-radius:3px;background:color-mix(in srgb,var(--cv-err) 22%,transparent)}.cv-w-warn{background:color-mix(in srgb,var(--cv-warn) 26%,transparent)}.cv-w-note{background:color-mix(in srgb,var(--cv-note) 22%,transparent)}
+#rs-tog{display:flex;gap:6px;flex-wrap:wrap}#rs-tog button{background:none;cursor:pointer;opacity:.45}#rs-tog button[aria-pressed=true]{opacity:1}
+#rs-edit{width:100%;min-height:96px;box-sizing:border-box;font:12px ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel2);color:var(--fg)}
+.rs-btn{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.rs-btn button{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}.rs-btn button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.rs-err{color:var(--cv-err);font-weight:600}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+@media (max-width:900px){body{overflow:auto;height:auto}#rs-wrap{grid-template-columns:1fr;height:auto}.cv-main{height:65vh}}
+</style>
+</head>
+<body>
+<header id="rs-head"><h1 id="rs-title"></h1><span id="rs-sub" class="muted"></span></header>
+<div id="rs-warn" role="alert"></div>
+<div id="rs-wrap"><div class="cv-main">
+<div class="cv-bar2"><div id="cv-seg" role="group"></div><span class="cv-jump"><button id="cv-pv">◀</button><span id="cv-pos" aria-live="polite"></span><button id="cv-nx">▶</button></span><input id="cv-q" type="search"></div>
+<div class="cv-bar3"><div id="rs-tog" role="group"></div></div>
+<div class="cv-codewrap"><div id="cv-scroll" tabindex="0" role="region" aria-label="ns.conf"><div id="cv-code"><div id="cv-rows"></div></div></div><div id="cv-mini" aria-hidden="true"></div></div></div>
+<aside id="cv-detail" aria-live="polite"></aside></div>
+<script id="data" type="application/json">/*__DATA__*/</script>
+<script>
+let R = JSON.parse(document.getElementById('data').textContent);
+const D = { meta: { parse: R.parse } }, $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const T = {
+  en: { title: 'Restored config', whole: 'Whole config', diff: 'Changes only', todo: 'To check', prev: 'Previous place (Shift+F8)', next: 'Next place (F8)', find: 'Search', partial: 'single commands',
+    err: 'to check', warn: 'changed', note: 'new', dead: 'missing', ok: 'done', pick: 'Choose a marked line, or jump with ◀ ▶ or F8.', none: 'Unchanged line.', old: 'Original', neu: 'Returned file, translated back',
+    gone: 'This line is missing in the returned file.', line: 'Line {n} of the returned file', accept: 'Accept', reject: 'Reject, keep the original', drop: 'Leave out', undo: 'Undo decision', keep: 'Keep the line', agree: 'Removal is correct',
+    hint: 'You can correct the line here. *** keeps the known secret; replace "removed" by the real value.', acc: 'Accepted.', rej: 'Rejected.', masked: 'Secrets are masked here; the files contain them.', ro: 'This page is read-only. Decisions are possible in the local interface (nsviz gui).', same: 'No differences.' },
+  de: { title: 'Zurückgewandelte Config', whole: 'Gesamte Config', diff: 'Nur Änderungen', todo: 'Zu prüfen', prev: 'Vorherige Stelle (Umschalt+F8)', next: 'Nächste Stelle (F8)', find: 'Suchen', partial: 'einzelne Befehle',
+    err: 'zu prüfen', warn: 'geändert', note: 'neu', dead: 'fehlt', ok: 'erledigt', pick: 'Markierte Zeile anklicken oder mit ◀ ▶ bzw. F8 springen.', none: 'Unveränderte Zeile.', old: 'Original', neu: 'Gelieferte Datei, zurückgewandelt',
+    gone: 'Diese Zeile fehlt in der gelieferten Datei.', line: 'Zeile {n} der gelieferten Datei', accept: 'Übernehmen', reject: 'Ablehnen, Original behalten', drop: 'Weglassen', undo: 'Entscheidung zurücknehmen', keep: 'Zeile behalten', agree: 'Entfernen ist richtig',
+    hint: 'Die Zeile kann hier korrigiert werden. *** behält das bekannte Secret; „removed“ durch den echten Wert ersetzen.', acc: 'Übernommen.', rej: 'Abgelehnt.', masked: 'Secrets sind hier maskiert, in den Dateien stehen sie im Klartext.', ro: 'Diese Seite ist nur zum Lesen. Entscheidungen sind in der lokalen Oberfläche (nsviz gui) möglich.', same: 'Keine Unterschiede.' } };
+const t = k => (T[R.lang] || T.en)[k], RH = 26, GL = { err: '✕', warn: '~', note: '+', dead: '–', ok: '✓' }, STS = Object.keys(GL);
+document.documentElement.lang = R.lang;
+const pref = (() => { try { return localStorage.getItem('nsviz.theme') } catch (e) { return null } })() || 'auto';
+document.documentElement.dataset.resolved = pref === 'dark' || pref === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light';
+/*__SYNTAX__*/
+let flt = R.full ? 'all' : 'diff', on = new Set(STS), cur = -1, rows = [], q = '';
+const row = i => typeof R.lines[i] === 'number' ? R.rows[R.lines[i]] : null;
+const st = r => r.decision ? 'ok' : r.check && r.kind !== 'removed' ? 'err' : { changed: 'warn', added: 'note', removed: 'dead' }[r.kind] || 'err';
+const text = i => { const r = row(i); return r ? (r.decision === 'reject' && r.old ? r.old : r.new || r.old) : R.lines[i]; };
+function code(i) {
+  const s = text(i), r = row(i), toks = cvTok(s), cls = cvClass(s, toks); let w = -1;
+  return toks.map((x, k) => { if (!x.ws) w++; const m = r && !r.decision && !x.ws && r.marks.includes(w); return `<span class="${cls[k]}${m ? ' cv-w cv-w-' + st(r) : ''}">${esc(x.s)}</span>`; }).join('');
+}
+function build() {
+  rows = R.lines.map((_, i) => i).filter(i => { const r = row(i); return flt === 'all' || r && (flt === 'diff' ? on.has(st(r)) : r.check); });
+  const c = {}; STS.forEach(s => c[s] = R.rows.filter(r => st(r) === s).length); const todo = R.rows.filter(r => r.check).length;
+  const seg = [...(R.full ? [['all', t('whole')]] : []), ['diff', `${t('diff')} (${R.rows.length})`], ['todo', `${t('todo')} (${todo})`]];
+  $('#cv-seg').innerHTML = seg.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === flt}">${esc(l)}</button>`).join('');
+  $('#cv-seg').querySelectorAll('button').forEach(b => b.onclick = () => { flt = b.dataset.f; build(); show(cur); });
+  $('#rs-tog').innerHTML = STS.map(s => `<button class="cv-chip cv-${s}" data-s="${s}" aria-pressed="${on.has(s)}">${GL[s]} ${esc(t(s))} ${c[s]}</button>`).join('');
+  $('#rs-tog').querySelectorAll('button').forEach(b => b.onclick = () => { const s = b.dataset.s; on.has(s) ? on.delete(s) : on.add(s); build(); });
+  $('#cv-mini').innerHTML = rows.map((i, k) => { const r = row(i); return r && on.has(st(r)) ? `<i class="cv-m-${st(r)}" style="top:${k / rows.length * 100}%"></i>` : ''; }).join('');
+  paint();
+}
+function paint() {
+  const sc = $('#cv-scroll'), a = Math.max(0, Math.floor(sc.scrollTop / RH) - 10), b = Math.min(rows.length, a + Math.ceil(sc.clientHeight / RH) + 25);
+  $('#cv-code').style.height = Math.max(1, rows.length) * RH + 'px'; $('#cv-rows').style.transform = `translateY(${a * RH}px)`;
+  $('#cv-rows').innerHTML = rows.length ? rows.slice(a, b).map(i => {
+    const r = row(i), s = r && on.has(st(r)) ? st(r) : '';
+    return `<div class="cv-ln${s ? ' cv-s-' + s : ''}${i === cur ? ' cv-sel' : ''}${q && text(i).toLowerCase().includes(q) ? ' cv-hit' : ''}" data-i="${i}" style="height:${RH}px"><i class="cv-bar"></i><b class="cv-no">${i + 1}</b><b class="cv-gl" aria-hidden="true">${s ? GL[s] : ''}</b><code>${code(i)}</code>${s ? `<span class="cv-chips"><span class="cv-chip cv-${s}">${esc(t(s))}</span></span>` : ''}</div>`;
+  }).join('') : `<p class="muted" style="padding:0 16px">${esc(t('same'))}</p>`;
+  const l = places(); $('#cv-pos').textContent = `${l.includes(cur) ? l.indexOf(cur) + 1 : '–'} / ${l.length}`;
+}
+const places = () => rows.filter(i => { const r = row(i); return q ? text(i).toLowerCase().includes(q) : r && on.has(st(r)) && (flt !== 'todo' || r.check); });
+function show(i) {
+  cur = i; const k = rows.indexOf(i), sc = $('#cv-scroll'), y = k * RH;
+  if (k >= 0 && (y < sc.scrollTop + RH || y > sc.scrollTop + sc.clientHeight - 2 * RH)) sc.scrollTop = Math.max(0, y - sc.clientHeight / 3);
+  paint(); detail();
+}
+function jump(d) { const l = places(); if (l.length) show(d > 0 ? l.find(x => x > cur) ?? l[0] : [...l].reverse().find(x => x < cur) ?? l[l.length - 1]); }
+function detail(err) {
+  const box = $('#cv-detail'), r = cur >= 0 ? row(cur) : null;
+  if (!r) { box.innerHTML = `<p>${esc(cur >= 0 ? t('none') : t('pick'))}</p><p class="muted small">${esc(t('masked'))}</p>${R.edit ? '' : `<p class="muted small">${esc(t('ro'))}</p>`}`; return; }
+  const s = st(r), can = R.edit && !r.decision, ed = can && r.kind !== 'removed' && r.kind !== 'skipped';
+  box.innerHTML = `<h3><span class="cv-chip cv-${s}">${GL[s]} ${esc(t(s))}</span> ${r.line ? esc(t('line').replace('{n}', r.line)) : ''}</h3>` +
+    (r.flags.length ? `<ul>${r.flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '') + (r.kind === 'removed' && !r.flags.length ? `<p>${esc(t('gone'))}</p>` : '') +
+    (r.old ? `<h4>${esc(t('old'))}</h4><pre class="cv-pre">${esc(r.old)}</pre>` : '') +
+    (r.new ? `<h4><label for="rs-edit">${esc(t('neu'))}</label></h4>` + (ed ? `<textarea id="rs-edit" spellcheck="false">${esc(r.new)}</textarea><p class="muted small">${esc(t('hint'))}</p>` : `<pre class="cv-pre">${esc(r.new)}</pre>`) : '') +
+    (r.decision ? `<p>${esc(t(r.decision === 'accept' ? 'acc' : 'rej'))}</p>` : '') + (err ? `<p class="rs-err" role="alert">${esc(err)}</p>` : '') +
+    (R.edit ? `<div class="rs-btn">${r.decision ? `<button data-a="undo">${esc(t('undo'))}</button>` : (r.kind === 'skipped' ? '' : `<button class="pri" data-a="accept">${esc(t(r.kind === 'removed' ? 'agree' : 'accept'))}</button>`) + `<button data-a="reject">${esc(t(r.kind === 'removed' ? 'keep' : r.old ? 'reject' : 'drop'))}</button>`}</div>` : `<p class="muted small">${esc(t('ro'))}</p>`);
+  box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const body = { row: R.lines[cur], action: b.dataset.a, text: $('#rs-edit') ? $('#rs-edit').value : '', lang: R.lang };
+    try {
+      const x = await fetch(R.edit, { method: 'POST', body: JSON.stringify(body) }), j = await x.json(); if (!x.ok) throw new Error(j.error || x.status);
+      R = { ...R, ...j }; build(); detail();
+    } catch (e) { const v = body.text; detail(e.message); if ($('#rs-edit')) $('#rs-edit').value = v; }
+  });
+}
+document.title = t('title') + ' · ' + R.source; $('#rs-title').textContent = t('title'); $('#rs-sub').textContent = R.source + (R.full ? '' : ' · ' + t('partial'));
+$('#rs-warn').innerHTML = R.warnings.map(w => `<p>${esc(w)}</p>`).join('');
+for (const [id, k, d] of [['#cv-pv', 'prev', -1], ['#cv-nx', 'next', 1]]) { const b = $(id); b.title = t(k); b.setAttribute('aria-label', t(k)); b.onclick = () => jump(d); }
+$('#cv-q').placeholder = t('find'); $('#cv-q').setAttribute('aria-label', t('find'));
+$('#cv-q').oninput = e => { q = e.target.value.trim().toLowerCase(); paint(); }; $('#cv-q').onkeydown = e => { if (e.key === 'Enter') jump(e.shiftKey ? -1 : 1); };
+$('#cv-scroll').onscroll = () => requestAnimationFrame(paint); addEventListener('resize', paint);
+$('#cv-rows').onclick = e => { const l = e.target.closest('.cv-ln'); if (l) show(+l.dataset.i); };
+$('#cv-scroll').onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], k = rows.indexOf(cur) + d; if (d && k >= 0 && k < rows.length) { e.preventDefault(); show(rows[k]); } };
+$('#cv-mini').onclick = e => { const b = e.currentTarget.getBoundingClientRect(), sc = $('#cv-scroll'); sc.scrollTop = (e.clientY - b.top) / b.height * rows.length * RH - sc.clientHeight / 2; };
+addEventListener('keydown', e => { if (e.key === 'F8') { e.preventDefault(); jump(e.shiftKey ? -1 : 1); } });
+build(); detail(); if (places().length) jump(1);
+</script>
+</body>
+</html>
